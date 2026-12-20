@@ -761,7 +761,8 @@ function renderCreateStatus(st){
   }else if(st.status==='queued'){
     showCreateStatus('排队中','wait',(who?who+' · ':'')+'已排队等待创建，预计几分钟内开始，结果会自动显示在这里，也可以点刷新状态。');
   }else if(st.status==='not-found'){
-    showCreateStatus('未找到提交记录','bad','服务器上没有这条资料，请重新提交。');
+    $('create-status').hidden=true;createLastId='';
+    try{localStorage.removeItem('jt-create-last');}catch(e){}
     return true;
   }else{ // saved-pending-create: executor not connected yet
     showCreateStatus('资料已保存，待创建','wait',(who?who+' · ':'')+'资料和驾照照片已保存。建号执行端接通后自动处理，预计接通后几分钟内完成；编号和密码会显示在这里，也可以点刷新状态查看。');
