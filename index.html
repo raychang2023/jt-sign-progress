@@ -518,12 +518,12 @@ function selectedRows(){
   return DATA.outbound.rows.filter(r=>obSel.has(r.segment));
 }
 function renderAssignBar(){
-  const rows=selectedRows(),n=rows.reduce((a,r)=>a+r.pending,0);
+  const rows=selectedRows(),n=rows.reduce((a,r)=>a+r.pending,0),m=rows.reduce((a,r)=>a+r.assigned,0);
   const btn=$('assign-submit');
   btn.disabled=!rows.length||!$('driver-select').value;
-  btn.textContent=rows.length?('分配 '+rows.length+' 组 · '+n+' 票'):'勾选三段码后分配';
+  btn.textContent=rows.length?('分配 '+rows.length+' 组 · 待分配 '+n+' 票'+(m?' · 已分配 '+m+' 票':'')):'勾选三段码后分配';
   const tot=$('ob-total');
-  if(tot){tot.hidden=!rows.length;tot.textContent=rows.length?('已选 '+rows.length+' 组 · 合计 '+n+' 票'):'';}
+  if(tot){tot.hidden=!rows.length;tot.textContent=rows.length?('已选 '+rows.length+' 组 · 合计待分配 '+n+' 票'+(m?' · 已分配 '+m+' 票':'')):'';}
 }
 $('driver-search').addEventListener('input',()=>{renderDrivers();renderAssignBar();});
 $('driver-select').addEventListener('change',renderAssignBar);
@@ -565,12 +565,12 @@ $('assign-submit').onclick=()=>{
     segments:rows.map(r=>({segment:r.segment,pending:r.pending,assigned:r.assigned,total:r.total})),
     status:'queued'
   };
-  const n=rows.reduce((a,r)=>a+r.pending,0);
+  const n=rows.reduce((a,r)=>a+r.pending,0),m=rows.reduce((a,r)=>a+r.assigned,0);
   $('modal-body').innerHTML=
     '<div class="kv"><span>司机</span><b>'+esc(pendingReq.driver)+'</b></div>'+
     '<div class="kv"><span>派送日期</span><b>'+(segDate==='today'?'当天':'T+1（明天）')+'</b></div>'+
-    '<div class="kv"><span>分组</span><b>'+rows.length+' 组 · '+n+' 票</b></div>'+
-    rows.map(r=>'<div class="kv"><span>'+esc(r.segment)+'</span><b>'+r.pending+' 票</b></div>').join('')+
+    '<div class="kv"><span>分组</span><b>'+rows.length+' 组 · 待分配 '+n+' 票'+(m?' · 已分配 '+m+' 票':'')+'</b></div>'+
+    rows.map(r=>'<div class="kv"><span>'+esc(r.segment)+'</span><b>待分配 '+r.pending+' · 已分配 '+r.assigned+'</b></div>').join('')+
     '<div class="meta" style="color:var(--mut);font-size:13px;margin-top:12px">提交后约 30 秒内自动在后台执行；执行前会核对票数，票数变化则停下报错，不会乱分。</div>';
   $('modal').hidden=false;
 };
