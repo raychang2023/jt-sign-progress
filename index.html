@@ -463,7 +463,7 @@ setInterval(async()=>{
   try{
     const enc=await (await fetch('data.json?t='+Date.now())).json();
     DATA=normalize(await decrypt(CURPW,enc));
-    render();if(view==='assign')renderAssign();
+    render();if(view==='assign')renderAssign();if(view==='records')renderRecords();
   }catch(e){/* keep showing last good data */}
 },60000);
 
@@ -624,7 +624,7 @@ $('assign-submit').onclick=()=>{
     '<div class="kv"><span>派送日期</span><b>'+(segDate==='today'?'当天':'T+1（明天）')+'</b></div>'+
     '<div class="kv"><span>分组</span><b>'+rows.length+' 组 · 待分配 '+n+' 票'+(m?' · 已分配 '+m+' 票':'')+'</b></div>'+
     rows.map(r=>'<div class="kv"><span>'+esc(segLabel(r))+'</span><b>待分配 '+r.pending+' · 已分配 '+r.assigned+'</b></div>').join('')+
-    '<div class="meta" style="color:var(--mut);font-size:13px;margin-top:12px">提交后约 30 秒内自动在后台执行；执行前会核对票数，票数变化则停下报错，不会乱分。</div>';
+    '<div class="meta" style="color:var(--mut);font-size:13px;margin-top:12px">提交后自动在后台执行；执行前会核对票数，票数变化则停下报错，不会乱分。</div>';
   $('modal').hidden=false;
 };
 $('modal-cancel').onclick=()=>{$('modal').hidden=true;pendingReq=null;};
@@ -633,6 +633,29 @@ async function decryptText(pw,enc){
   const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(enc.salt),iterations:enc.iter,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
   const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(enc.iv)},key,b64(enc.ct));
   return new TextDecoder().decode(pt);
+}
+
+// Fast status polling after submit: check data.json every 2s until the
+// record reaches a final state, then fall back to the 60s refresh.
+let fastPollTimer=null;
+function startFastPoll(reqId){
+  if(fastPollTimer)clearInterval(fastPollTimer);
+  const started=Date.now();
+  const tick=async()=>{
+    if(!CURPW||Date.now()-started>90000){clearInterval(fastPollTimer);fastPollTimer=null;return;}
+    try{
+      const enc=await (await fetch('data.json?t='+Date.now())).json();
+      DATA=normalize(await decrypt(CURPW,enc));
+      render();if(view==='assign')renderAssign();if(view==='records')renderRecords();
+      const rec=((DATA.assign&&DATA.assign.records)||[]).find(r=>r.id===reqId);
+      if(rec&&['done','failed','expired'].includes(rec.status)){
+        clearInterval(fastPollTimer);fastPollTimer=null;
+        $('assign-err').textContent=rec.status==='done'?'分配成功，结果看分配记录。':'分配失败，结果看分配记录。';
+      }
+    }catch(e){/* keep polling until timeout */}
+  };
+  fastPollTimer=setInterval(tick,2000);
+  setTimeout(tick,2000);
 }
 $('modal-ok').onclick=async()=>{
   if(!pendingReq)return;
@@ -652,9 +675,9 @@ $('modal-ok').onclick=async()=>{
     if(!resp.ok)throw new Error('HTTP '+resp.status);
     const local=JSON.parse(localStorage.getItem('jt-assign-local')||'[]');
     local.unshift(pendingReq);localStorage.setItem('jt-assign-local',JSON.stringify(local.slice(0,20)));
-    obSel.clear();pendingReq=null;$('modal').hidden=true;
+    const reqId=pendingReq.id;obSel.clear();pendingReq=null;$('modal').hidden=true;startFastPoll(reqId);
     renderAssign();
-    $('assign-err').textContent='已提交，约30秒内执行，结果看分配记录。';
+    $('assign-err').textContent='已提交，正在执行，结果自动更新。';
   }catch(e){
     $('assign-err').textContent='提交失败：'+e.message+'，这次没有提交，请重试。';
     $('modal').hidden=true;
