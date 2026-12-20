@@ -154,6 +154,11 @@ h2.sec{font-size:16px;margin:22px 0 10px}
 #modal-cancel{background:none;border:1px solid var(--line);color:var(--ink)}
 #modal-ok{background:var(--green);border:0;color:#fff;font-weight:700}
 #modal-ok:disabled{background:#9db8ab}
+.create-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow)}
+.create-card label{display:block;font-size:14px;color:var(--mut);margin:12px 0 6px}
+.create-card input{width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;font-size:16px;background:var(--bg);color:var(--ink);box-sizing:border-box}
+#create-preview{background:#eef7f2;border:1px solid #bfe3d2;border-radius:12px;padding:12px 14px;margin-top:14px;font-size:15px}
+#create-submit{width:100%;padding:14px;border:0;border-radius:12px;background:var(--green);color:#fff;font-size:16px;font-weight:700;cursor:pointer;margin-top:14px}
 </style>
 </head>
 <body>
@@ -176,6 +181,7 @@ h2.sec{font-size:16px;margin:22px 0 10px}
     <button data-view="sign" class="on"><b>◈</b>签收进度</button>
     <button data-view="assign"><b>⇪</b>分配司机</button>
     <button data-view="records"><b>☰</b>分配记录</button>
+    <button data-view="create"><b>＋</b>新建司机</button>
   </nav>
   <div class="sp"></div>
   <div class="side-foot">JaneSpace · QLDBNE01</div>
@@ -232,11 +238,29 @@ h2.sec{font-size:16px;margin:22px 0 10px}
     <div class="sub" id="rec-count"></div>
     <div id="assign-records"></div>
   </section>
+  <section id="view-create" hidden>
+    <div class="sub">填写司机资料，系统按区域自动编号。</div>
+    <div class="create-card">
+      <label>名字（一个单词，英文）</label>
+      <input id="create-name" type="text" placeholder="如 Melissa" autocomplete="off">
+      <label>手机号</label>
+      <input id="create-phone" type="tel" placeholder="如 0421 751 554" autocomplete="off">
+      <label>区域</label>
+      <div class="seg-date" id="create-region">
+        <button data-r="north" class="on">北区</button>
+        <button data-r="city">City 区</button>
+      </div>
+      <div id="create-preview"></div>
+      <button id="create-submit">确认新建</button>
+      <div class="err" id="create-err"></div>
+    </div>
+  </section>
  </main>
  <nav id="bottomnav">
    <button data-view="sign" class="on"><b>◈</b>签收进度</button>
    <button data-view="assign"><b>⇪</b>分配司机</button>
    <button data-view="records"><b>☰</b>分配记录</button>
+   <button data-view="create"><b>＋</b>新建司机</button>
  </nav>
 </div>
 <div id="modal" hidden><div class="sheet">
@@ -474,10 +498,12 @@ function setView(v){
   $('view-sign').hidden=v!=='sign';
   $('view-assign').hidden=v!=='assign';
   $('view-records').hidden=v!=='records';
-  $('view-title').textContent=v==='sign'?'签收进度':v==='assign'?'分配司机':'分配记录';
+  $('view-create').hidden=v!=='create';
+  $('view-title').textContent=v==='sign'?'签收进度':v==='assign'?'分配司机':v==='create'?'新建司机':'分配记录';
   document.querySelectorAll('#side nav button,#bottomnav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
   if(v==='assign')renderAssign();
   if(v==='records')renderRecords();
+  if(v==='create')renderCreatePreview();
 }
 document.querySelectorAll('#side nav button,#bottomnav button').forEach(b=>b.onclick=()=>setView(b.dataset.view));
 $('logout2').onclick=logout;
@@ -625,6 +651,8 @@ $('assign-submit').onclick=()=>{
     '<div class="kv"><span>分组</span><b>'+rows.length+' 组 · 待分配 '+n+' 票'+(m?' · 已分配 '+m+' 票':'')+'</b></div>'+
     rows.map(r=>'<div class="kv"><span>'+esc(segLabel(r))+'</span><b>待分配 '+r.pending+' · 已分配 '+r.assigned+'</b></div>').join('')+
     '<div class="meta" style="color:var(--mut);font-size:13px;margin-top:12px">提交后自动在后台执行；执行前会核对票数，票数变化则停下报错，不会乱分。</div>';
+  document.querySelector('#modal h2').textContent='确认分配';
+  $('modal-ok').textContent='确认提交';
   $('modal').hidden=false;
 };
 $('modal-cancel').onclick=()=>{$('modal').hidden=true;pendingReq=null;};
@@ -659,6 +687,11 @@ function startFastPoll(reqId){
 }
 $('modal-ok').onclick=async()=>{
   if(!pendingReq)return;
+  if(pendingReq.type==='create-driver'){
+    $('modal').hidden=true;pendingReq=null;
+    $('create-err').textContent='新建司机功能开发中，页面已就绪，执行端接通后可用。';
+    return;
+  }
   $('assign-err').textContent='';
   $('modal-ok').disabled=true;$('modal-ok').textContent='提交中…';
   try{
@@ -684,6 +717,45 @@ $('modal-ok').onclick=async()=>{
   }finally{
     $('modal-ok').disabled=false;$('modal-ok').textContent='确认提交';
   }
+};
+
+/* ---- create driver (page only, execution pending) ---- */
+let createRegion='north';
+function nextDriverCode(region){
+  const codes=(DATA&&DATA.drivers||[]).map(d=>String(d.code||''));
+  if(region==='city'){
+    let m=8002;codes.forEach(c=>{const x=c.match(/^Jane(8\d{3})$/i);if(x)m=Math.max(m,parseInt(x[1],10));});
+    return 'Jane'+(m+1);
+  }
+  let m=50;codes.forEach(c=>{const x=c.match(/^Jane(0\d\d)$/i);if(x)m=Math.max(m,parseInt(x[1],10));});
+  return 'Jane'+String(m+1).padStart(3,'0');
+}
+function renderCreatePreview(){
+  const code=nextDriverCode(createRegion);
+  const name=($('create-name').value||'').trim();
+  $('create-preview').innerHTML='自动编号：<b>'+esc(code)+'</b>'+(name?' · 账号名 <b>'+esc(code+'-'+name)+'</b>':'');
+}
+document.querySelectorAll('#create-region button').forEach(b=>b.onclick=()=>{
+  createRegion=b.dataset.r;
+  document.querySelectorAll('#create-region button').forEach(x=>x.classList.toggle('on',x===b));
+  renderCreatePreview();
+});
+$('create-name').oninput=renderCreatePreview;
+$('create-submit').onclick=()=>{
+  const name=($('create-name').value||'').trim();
+  const phone=($('create-phone').value||'').trim();
+  if(!name||!/^[A-Za-z]+$/.test(name)){$('create-err').textContent='名字请填一个英文单词。';return;}
+  if(!phone){$('create-err').textContent='请填手机号。';return;}
+  $('create-err').textContent='';
+  const code=nextDriverCode(createRegion);
+  document.querySelector('#modal h2').textContent='确认新建司机';
+  $('modal-body').innerHTML=
+    '<div class="kv"><span>账号</span><b>'+esc(code+'-'+name)+'</b></div>'+
+    '<div class="kv"><span>手机号</span><b>'+esc(phone)+'</b></div>'+
+    '<div class="kv"><span>区域</span><b>'+(createRegion==='city'?'City 区':'北区')+'</b></div>';
+  $('modal-ok').textContent='确认新建';
+  pendingReq={type:'create-driver',code,name,phone,region:createRegion};
+  $('modal').hidden=false;
 };
 </script>
 </body>
