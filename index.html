@@ -157,6 +157,7 @@ h2.sec{font-size:16px;margin:22px 0 10px}
 .create-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow)}
 .create-card label{display:block;font-size:14px;color:var(--mut);margin:12px 0 6px}
 .create-card input{width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;font-size:16px;background:var(--bg);color:var(--ink);box-sizing:border-box}
+#create-photo-preview{max-width:100%;border-radius:12px;margin-top:10px;display:none}
 #create-preview{background:#eef7f2;border:1px solid #bfe3d2;border-radius:12px;padding:12px 14px;margin-top:14px;font-size:15px}
 #create-submit{width:100%;padding:14px;border:0;border-radius:12px;background:var(--green);color:#fff;font-size:16px;font-weight:700;cursor:pointer;margin-top:14px}
 </style>
@@ -250,6 +251,9 @@ h2.sec{font-size:16px;margin:22px 0 10px}
         <button data-r="north" class="on">北区</button>
         <button data-r="city">City 区</button>
       </div>
+      <label>驾照照片（拍照或上传）</label>
+      <input id="create-photo" type="file" accept="image/*" capture="environment">
+      <img id="create-photo-preview" alt="驾照预览">
       <div id="create-preview"></div>
       <button id="create-submit">确认新建</button>
       <div class="err" id="create-err"></div>
@@ -688,8 +692,23 @@ function startFastPoll(reqId){
 $('modal-ok').onclick=async()=>{
   if(!pendingReq)return;
   if(pendingReq.type==='create-driver'){
-    $('modal').hidden=true;pendingReq=null;
-    $('create-err').textContent='新建司机功能开发中，页面已就绪，执行端接通后可用。';
+    $('modal-ok').disabled=true;$('modal-ok').textContent='保存中…';
+    try{
+      const body=JSON.stringify(pendingReq);
+      const ts=Math.floor(Date.now()/1000);
+      const keyRaw=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(CURPW));
+      const key=await crypto.subtle.importKey('raw',keyRaw,{name:'HMAC',hash:'SHA-256'},false,['sign']);
+      const sigBuf=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(ts+'.'+body));
+      const sig=[...new Uint8Array(sigBuf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+      const resp=await fetch('https://janespacemac-mini.tail026e2a.ts.net/driver-profile',{
+        method:'POST',headers:{'Content-Type':'application/json','X-JT-Ts':String(ts),'X-JT-Sig':sig},body});
+      if(!resp.ok)throw new Error('HTTP '+resp.status);
+      $('create-err').textContent='资料和驾照照片已保存，建号执行端接通后处理。';
+      pendingReq=null;$('modal').hidden=true;
+    }catch(e){
+      $('create-err').textContent='保存失败：'+e.message+'，资料没有保存，请重试。';
+      $('modal').hidden=true;
+    }finally{$('modal-ok').disabled=false;$('modal-ok').textContent='确认提交';}
     return;
   }
   $('assign-err').textContent='';
@@ -741,20 +760,37 @@ document.querySelectorAll('#create-region button').forEach(b=>b.onclick=()=>{
   renderCreatePreview();
 });
 $('create-name').oninput=renderCreatePreview;
+let createPhotoData='';
+$('create-photo').onchange=()=>{
+  const f=$('create-photo').files[0];if(!f)return;
+  const img=new Image();
+  img.onload=()=>{
+    const scale=Math.min(1,1600/Math.max(img.width,img.height));
+    const c=document.createElement('canvas');
+    c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    createPhotoData=c.toDataURL('image/jpeg',0.85);
+    const pv=$('create-photo-preview');pv.src=createPhotoData;pv.style.display='block';
+    URL.revokeObjectURL(img.src);
+  };
+  img.src=URL.createObjectURL(f);
+};
 $('create-submit').onclick=()=>{
   const name=($('create-name').value||'').trim();
   const phone=($('create-phone').value||'').trim();
   if(!name||!/^[A-Za-z]+$/.test(name)){$('create-err').textContent='名字请填一个英文单词。';return;}
   if(!phone){$('create-err').textContent='请填手机号。';return;}
+  if(!createPhotoData){$('create-err').textContent='请拍照或上传驾照照片。';return;}
   $('create-err').textContent='';
   const code=nextDriverCode(createRegion);
   document.querySelector('#modal h2').textContent='确认新建司机';
   $('modal-body').innerHTML=
     '<div class="kv"><span>账号</span><b>'+esc(code+'-'+name)+'</b></div>'+
     '<div class="kv"><span>手机号</span><b>'+esc(phone)+'</b></div>'+
-    '<div class="kv"><span>区域</span><b>'+(createRegion==='city'?'City 区':'北区')+'</b></div>';
+    '<div class="kv"><span>区域</span><b>'+(createRegion==='city'?'City 区':'北区')+'</b></div>'+
+    '<div class="kv"><span>驾照照片</span><b>已上传</b></div>';
   $('modal-ok').textContent='确认新建';
-  pendingReq={type:'create-driver',code,name,phone,region:createRegion};
+  pendingReq={type:'create-driver',id:'d-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10),code,name,phone,region:createRegion,licence_image:createPhotoData};
   $('modal').hidden=false;
 };
 </script>
