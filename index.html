@@ -12,6 +12,9 @@ h1{font-size:20px;margin-bottom:4px}
 .tabs{display:flex;gap:8px;margin-bottom:14px}
 .tabs button{flex:1;padding:10px 0;border:1px solid #d5dde4;background:#fff;border-radius:10px;font-size:15px;cursor:pointer}
 .tabs button.on{background:#1677ff;color:#fff;border-color:#1677ff;font-weight:600}
+.picker{display:flex;gap:8px;align-items:center;margin-bottom:14px}
+.picker input{flex:1;min-width:0;padding:10px 6px;border:1px solid #d5dde4;border-radius:10px;font-size:15px;background:#fff}
+.picker button{padding:10px 18px;border:0;border-radius:10px;background:#1677ff;color:#fff;font-size:15px;cursor:pointer}
 .total{background:#fff;border-radius:14px;padding:18px;text-align:center;margin-bottom:14px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
 .total .rate{font-size:44px;font-weight:800;line-height:1.1}
 .total .nums{color:#66727e;font-size:14px;margin-top:6px}
@@ -29,7 +32,7 @@ h1{font-size:20px;margin-bottom:4px}
 #gate input{width:100%;padding:13px;font-size:17px;border:1px solid #d5dde4;border-radius:10px;text-align:center;margin:14px 0 10px}
 #gate button{width:100%;padding:13px;font-size:16px;background:#1677ff;color:#fff;border:0;border-radius:10px;cursor:pointer}
 .err{color:#d92d20;font-size:14px;min-height:20px}
-.stale{background:#fff4e5;border:1px solid #f79009;color:#b54708;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
+.note{background:#fff4e5;border:1px solid #f79009;color:#b54708;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
 .empty{text-align:center;color:#66727e;padding:40px 0}
 </style>
 </head>
@@ -44,16 +47,20 @@ h1{font-size:20px;margin-bottom:4px}
 <div id="app" hidden>
   <h1>签收进度</h1>
   <div class="sub" id="updated"></div>
-  <div class="stale" id="stale" hidden>数据已超过 30 分钟未更新，可能同步中断，请稍后再看。</div>
+  <div class="note" id="stale" hidden>数据已超过 30 分钟未更新，可能同步中断，请稍后再看。</div>
   <div class="tabs" id="tabs">
-    <button data-r="today" class="on">今天</button>
-    <button data-r="yesterday">昨天</button>
-    <button data-r="last3days">近3天</button>
+    <button data-r="default" class="on">默认（近3天）</button>
+    <button data-r="custom">自选时间</button>
   </div>
+  <div class="picker" id="picker" hidden>
+    <input type="date" id="from"><span>~</span><input type="date" id="to">
+    <button id="query">查询</button>
+  </div>
+  <div class="err" id="perr"></div>
   <div id="content"></div>
 </div>
 <script>
-let DATA=null, range='today';
+let DATA=null, tab='default';
 const $=id=>document.getElementById(id);
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function decrypt(pw,enc){
@@ -62,22 +69,57 @@ async function decrypt(pw,enc){
   const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(enc.iv)},key,b64(enc.ct));
   return JSON.parse(new TextDecoder().decode(pt));
 }
+function normalize(d){
+  // v2 {default, days}; legacy {today, yesterday, last3days}
+  if(d&&(d.default!==undefined||d.days))return{default:d.default||null,days:d.days||{}};
+  const days={};
+  for(const k of['today','yesterday'])if(d&&d[k])days[d[k].date_from]=d[k];
+  return{default:(d&&d.last3days)||null,days};
+}
 async function unlock(pw){
   const enc=await (await fetch('data.json?t='+Date.now())).json();
-  DATA=await decrypt(pw,enc);
+  DATA=normalize(await decrypt(pw,enc));
   localStorage.setItem('jt-sign-pw',pw);
-  $('gate').hidden=true;$('app').hidden=false;render();
+  $('gate').hidden=true;$('app').hidden=false;
+  initPicker();render();
 }
 function fmtTime(iso){
   return new Date(iso).toLocaleString('zh-CN',{timeZone:'Australia/Brisbane',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
 }
-function render(){
-  const s=DATA&&DATA[range];
+function addDays(iso,n){
+  const d=new Date(iso+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);
+  return d.toISOString().slice(0,10);
+}
+// AGGREGATE-BEGIN
+function aggregateDays(days,from,to){
+  const byCode={},missing=[];let fetched=null;
+  for(let d=from;d<=to;d=addDays(d,1)){
+    const s=days[d];
+    if(!s){missing.push(d);continue;}
+    if(!fetched||s.fetched_at>fetched)fetched=s.fetched_at;
+    for(const r of s.rows){
+      const a=byCode[r.driver_code]||(byCode[r.driver_code]={driver_code:r.driver_code,signed:0,unsigned:0});
+      a.signed+=r.signed;a.unsigned+=r.unsigned;
+    }
+  }
+  const rows=Object.values(byCode).map(r=>({...r,
+    rate:(r.signed+r.unsigned)?Math.round(r.signed*10000/(r.signed+r.unsigned))/100:0}));
+  rows.sort((a,b)=>a.rate-b.rate||b.unsigned-a.unsigned);
+  const ts=rows.reduce((n,r)=>n+r.signed,0),tu=rows.reduce((n,r)=>n+r.unsigned,0);
+  return{rows,missing,fetched_at:fetched,date_from:from,date_to:to,
+    total_signed:ts,total_unsigned:tu,
+    total_rate:(ts+tu)?Math.round(ts*10000/(ts+tu))/100:0};
+}
+// AGGREGATE-END
+function renderSnap(s,notes){
   const c=$('content');
-  if(!s){c.innerHTML='<div class="empty">等待首次同步…</div>';$('updated').textContent='';return;}
-  $('updated').textContent=s.date_from+(s.date_to!==s.date_from?' ~ '+s.date_to:'')+' · 更新于 '+fmtTime(s.fetched_at)+'（布里斯班）';
-  $('stale').hidden=(Date.now()-new Date(s.fetched_at))<30*60*1000;
-  let h='<div class="total"><div class="rate">'+s.total_rate.toFixed(2)+'%</div>'+
+  if(!s||!s.rows||!s.rows.length){
+    c.innerHTML=(notes||'')+'<div class="empty">该时间段暂无数据</div>';return;
+  }
+  $('updated').textContent=s.date_from+(s.date_to!==s.date_from?' ~ '+s.date_to:'')+
+    (s.fetched_at?' · 更新于 '+fmtTime(s.fetched_at)+'（布里斯班）':'');
+  $('stale').hidden=!s.fetched_at||(Date.now()-new Date(s.fetched_at))<30*60*1000;
+  let h=(notes||'')+'<div class="total"><div class="rate">'+s.total_rate.toFixed(2)+'%</div>'+
     '<div class="nums">签收 '+s.total_signed.toLocaleString()+' 票 · 未签 '+s.total_unsigned.toLocaleString()+' 票</div>'+
     '<div class="bar"><i style="width:'+Math.min(100,s.total_rate)+'%"></i></div></div>';
   for(const r of s.rows){
@@ -89,12 +131,44 @@ function render(){
   }
   c.innerHTML=h;
 }
+function render(){
+  $('perr').textContent='';
+  if(tab==='default'){
+    if(!DATA.default){$('content').innerHTML='<div class="empty">等待首次同步…</div>';$('updated').textContent='';return;}
+    renderSnap(DATA.default);
+  }else{
+    queryCustom();
+  }
+}
+function queryCustom(){
+  const from=$('from').value,to=$('to').value;
+  $('perr').textContent='';
+  if(!from||!to){$('perr').textContent='请选择起止日期';return;}
+  if(from>to){$('perr').textContent='开始日期不能晚于结束日期';return;}
+  const span=(new Date(to)-new Date(from))/86400000+1;
+  if(span>3){$('perr').textContent='自选最多跨 3 天，请缩小范围';return;}
+  const s=aggregateDays(DATA.days,from,to);
+  const notes=s.missing.length?
+    '<div class="note">'+s.missing.join('、')+' 无数据（未抓取或当日无派送），汇总不含该日。</div>':'';
+  renderSnap(s,notes);
+}
+function initPicker(){
+  const dates=Object.keys(DATA.days).sort();
+  const latest=dates.length?dates[dates.length-1]:(DATA.default?DATA.default.date_to:'');
+  if(!latest)return;
+  const earliest=dates.length?dates[0]:addDays(latest,-13);
+  for(const id of['from','to']){$(id).min=earliest;$(id).max=latest;}
+  $('to').value=latest;
+  $('from').value=addDays(latest,-2)>=earliest?addDays(latest,-2):earliest;
+}
 $('tabs').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  range=b.dataset.r;
+  tab=b.dataset.r;
   document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  $('picker').hidden=tab!=='custom';
   render();
 });
+$('query').onclick=queryCustom;
 $('go').onclick=async()=>{
   $('err').textContent='';
   try{await unlock($('pw').value);}
