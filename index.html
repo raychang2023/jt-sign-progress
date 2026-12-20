@@ -506,7 +506,16 @@ setInterval(async()=>{
 },60000);
 
 /* ---- views + assign ---- */
-let view='sign', obSel=new Set(), obOpen=new Set(), segDate='t1', pendingReq=null;
+let view='sign', obSel=new Set(), obOpen=new Set(), segDate='t1', pendingReq=null, recDateTouched=false;
+function todayBne(){return new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Brisbane'});}
+/* New submissions only: kept locally until the same id appears in server
+   data.json. The old jt-assign-local key is never read (deleted records
+   must not revive); it is only cleared. */
+function loadPendingAssign(){
+  try{localStorage.removeItem('jt-assign-local');}catch(e){}
+  try{const a=JSON.parse(localStorage.getItem('jt-assign-pending-v2')||'[]');return Array.isArray(a)?a.filter(r=>r&&r.id&&r.created_at):[];}catch(e){return[];}
+}
+function savePendingAssign(a){try{localStorage.setItem('jt-assign-pending-v2',JSON.stringify(a.slice(-20)));}catch(e){}}
 function setView(v){
   view=v;try{sessionStorage.setItem('jt-view',v);}catch(e){}
   $('view-sign').hidden=v!=='sign';
@@ -627,11 +636,13 @@ $('seg-date').addEventListener('click',e=>{
 });
 function renderRecords(){
   const recs=(DATA.assign&&DATA.assign.records)||[];
-  try{localStorage.removeItem('jt-assign-local');}catch(e){}
-  const all=recs.slice()
+  const serverIds=new Set(recs.map(r=>r.id));
+  let pend=loadPendingAssign().filter(r=>!serverIds.has(r.id));
+  savePendingAssign(pend);
+  const all=recs.concat(pend)
     .sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''));
   const rd=$('rec-date');
-  if(rd&&!rd.value)rd.value=new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Brisbane'});
+  if(rd&&(!rd.value||!recDateTouched))rd.value=todayBne();
   const day=rd?rd.value:'';
   const shown=all.filter(r=>!day||new Date(r.created_at).toLocaleDateString('en-CA',{timeZone:'Australia/Brisbane'})===day);
   if($('rec-count'))$('rec-count').textContent=day+' · 共 '+shown.length+' 条';
@@ -640,13 +651,17 @@ function renderRecords(){
     const s=st[r.status]||[r.status||'排队中','wait'];
     return '<div class="rec"><span class="st '+s[1]+'">'+s[0]+'</span> · '+esc(r.driver)+' · '+(r.delivery==='today'?'当天':'T+1')+
       '<div class="meta">'+r.segments.map(x=>esc(x.segment)+(x.suburb?' · '+esc(x.suburb):'')+'（'+(x.pending||x.assigned||x.total||0)+'票）').join('、')+
-      '<br>'+fmtTime(r.created_at)+(r.message?' · '+esc(r.message):'')+'</div></div>';
+      '<br>'+fmtTime(r.created_at)+(r.message?' · '+esc(r.message==='outbound_date 不是今天'?'出仓数据已跨天过期，未执行分配，请等数据刷新后重新提交':r.message):'')+'</div></div>';
   }).join(''):'<div class="empty">这一天暂无分配记录</div>';
 }
-$('rec-date').addEventListener('change',renderRecords);
-$('rec-today').onclick=()=>{$('rec-date').value=new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Brisbane'});renderRecords();};
+$('rec-date').addEventListener('change',()=>{recDateTouched=true;renderRecords();});
+$('rec-today').onclick=()=>{recDateTouched=false;$('rec-date').value=todayBne();renderRecords();};
 $('assign-submit').onclick=()=>{
   const rows=selectedRows();if(!rows.length)return;
+  if(!DATA.outbound||DATA.outbound.date!==todayBne()){
+    $('assign-err').textContent='出仓数据不是今天的（可能刚跨午夜），先等一分钟数据刷新后再提交，这次没有提交。';
+    return;
+  }
   pendingReq={
     id:'a-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),
     created_at:new Date().toISOString(),
@@ -689,6 +704,7 @@ function startFastPoll(reqId){
       DATA=normalize(await decrypt(CURPW,enc));
       render();if(view==='assign')renderAssign();if(view==='records')renderRecords();
       const rec=((DATA.assign&&DATA.assign.records)||[]).find(r=>r.id===reqId);
+      if(rec)savePendingAssign(loadPendingAssign().filter(r=>r.id!==reqId));
       if(rec&&['done','failed','expired'].includes(rec.status)){
         clearInterval(fastPollTimer);fastPollTimer=null;
         $('assign-err').textContent=rec.status==='done'?'分配成功，结果看分配记录。':'分配失败，结果看分配记录。';
@@ -820,7 +836,13 @@ $('modal-ok').onclick=async()=>{
       headers:{'Content-Type':'application/json','X-JT-Ts':String(ts),'X-JT-Sig':sig},
       body});
     if(!resp.ok)throw new Error('HTTP '+resp.status);
-    const reqId=pendingReq.id;obSel.clear();pendingReq=null;$('modal').hidden=true;startFastPoll(reqId);
+    const reqId=pendingReq.id;
+    const pend=loadPendingAssign().filter(r=>r.id!==reqId);
+    pend.push({id:pendingReq.id,created_at:pendingReq.created_at,driver:pendingReq.driver,
+      delivery:pendingReq.delivery,segments:pendingReq.segments,status:'queued'});
+    savePendingAssign(pend);
+    recDateTouched=false;
+    obSel.clear();pendingReq=null;$('modal').hidden=true;startFastPoll(reqId);
     renderAssign();
     $('assign-err').textContent='已提交，正在执行，结果自动更新。';
   }catch(e){
