@@ -428,7 +428,8 @@ function renderAssign(){
     $('ob-list').innerHTML='<div class="empty">出仓数据同步中，下一轮同步后显示。</div>';
   }else{
     $('ob-updated').textContent='当天出仓 · 更新 '+fmtTime(ob.fetched_at)+' · 共 '+ob.rows.length+' 组';
-    const rows=ob.rows.slice().sort((a,b)=>b.pending-a.pending);
+    const lastCode=s=>{const p=String(s||'').split(/[,\-]/);const n=parseInt(p[p.length-1],10);return isNaN(n)?9999:n;};
+    const rows=ob.rows.slice().sort((a,b)=>lastCode(a.segment)-lastCode(b.segment)||String(a.segment).localeCompare(String(b.segment)));
     $('ob-list').innerHTML=rows.map(r=>{
       const sel=obSel.has(r.segment);
       return '<label class="ob-card'+(sel?' sel':'')+(r.pending?'':' zero')+'">'+
