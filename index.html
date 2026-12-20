@@ -61,6 +61,69 @@ h1{font-size:20px;letter-spacing:.04em}
 #gate input[type=password]{background:#0d120f}
 .note{background:#2a2113;color:#f5b26b}
 }
+
+/* ---- layout: sidebar (desktop) / bottom nav (mobile) ---- */
+body{max-width:none;padding:0}
+#gate{margin-left:16px;margin-right:16px}
+@media(min-width:480px){#gate{margin-left:auto;margin-right:auto}}
+#app{display:flex;min-height:100vh}
+#app[hidden]{display:none}
+#side{display:none}
+main{flex:1;min-width:0;max-width:640px;margin:0 auto;width:100%;padding:20px 16px 96px}
+#bottomnav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:20}
+#bottomnav button{flex:1;background:none;border:0;padding:10px 0 8px;font-size:12px;color:var(--mut);cursor:pointer}
+#bottomnav button b{display:block;font-size:19px;line-height:1.2;font-weight:600}
+#bottomnav button.on{color:var(--green);font-weight:700}
+@media(min-width:900px){
+  #side{display:flex;flex-direction:column;width:232px;flex:none;background:#0e1511;color:#dfe9e2;padding:26px 18px;position:sticky;top:0;height:100vh}
+  #side .logo{width:100%;border-radius:10px;margin-bottom:8px}
+  #side .side-sub{font-size:11px;letter-spacing:.22em;color:#7d9184;text-transform:uppercase;margin:6px 2px 26px}
+  #side nav{display:flex;flex-direction:column;gap:6px}
+  #side nav button{display:flex;align-items:center;gap:11px;background:none;border:0;color:#c4d4c9;font-size:15px;text-align:left;padding:12px 14px;border-radius:11px;cursor:pointer}
+  #side nav button b{font-size:17px;font-weight:600}
+  #side nav button:hover{background:#182219}
+  #side nav button.on{background:var(--green);color:#fff;font-weight:700}
+  #side .sp{flex:1}
+  #side .side-foot{font-size:11px;color:#5f7265;letter-spacing:.14em;text-transform:uppercase;margin:0 2px 14px}
+  #side #logout2{background:none;border:1px solid #2a3a2f;color:#c4d4c9;border-radius:11px;padding:11px;font-size:14px;cursor:pointer}
+  #bottomnav{display:none}
+  main{padding:34px 30px 60px}
+  .head .brand .logo{display:none}
+}
+/* ---- assign view ---- */
+.ob-card{display:flex;align-items:center;gap:13px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 15px;margin-bottom:10px;box-shadow:var(--shadow);cursor:pointer}
+.ob-card.sel{border-color:var(--green);box-shadow:0 0 0 2px rgba(10,138,95,.18)}
+.ob-card input{width:21px;height:21px;accent-color:var(--green);flex:none;cursor:pointer}
+.ob-card .seg{font-size:16px;font-weight:700;word-break:break-all}
+.ob-card .meta{color:var(--mut);font-size:13px;margin-top:3px}
+.ob-card .pend{margin-left:auto;text-align:right;flex:none}
+.ob-card .pend b{font-size:24px;color:var(--green)}
+.ob-card .pend span{display:block;font-size:11px;color:var(--mut)}
+.ob-card.zero{opacity:.55}.ob-card.zero .pend b{color:var(--mut)}
+.assign-bar{position:sticky;bottom:74px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 10px 30px rgba(10,30,20,.14);margin-top:14px}
+@media(min-width:900px){.assign-bar{bottom:18px}}
+.assign-bar select,.assign-bar input[type=search]{width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;font-size:15px;background:var(--bg);color:var(--ink);margin-bottom:10px}
+.seg-date{display:flex;gap:8px;margin-bottom:10px}
+.seg-date button{flex:1;padding:11px 0;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:11px;font-size:14px;cursor:pointer}
+.seg-date button.on{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:600}
+#assign-submit{width:100%;padding:14px;border:0;border-radius:12px;background:var(--green);color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+#assign-submit:disabled{background:#9db8ab;cursor:not-allowed}
+.rec{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 15px;margin-bottom:10px;box-shadow:var(--shadow)}
+.rec .st{font-weight:700}.rec .st.ok{color:var(--green)}.rec .st.bad{color:#d92d20}.rec .st.wait{color:#b54708}
+.rec .meta{color:var(--mut);font-size:13px;margin-top:3px;line-height:1.55}
+h2.sec{font-size:16px;margin:22px 0 10px}
+#modal{position:fixed;inset:0;background:rgba(8,16,12,.55);display:flex;align-items:flex-end;justify-content:center;z-index:40}
+#modal[hidden]{display:none}
+#modal .sheet{background:var(--card);color:var(--ink);width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:24px 20px calc(20px + env(safe-area-inset-bottom))}
+@media(min-width:900px){#modal{align-items:center}#modal .sheet{border-radius:20px}}
+#modal h2{font-size:18px;margin-bottom:14px}
+#modal .kv{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+#modal .kv span{color:var(--mut)}
+#modal .btns{display:flex;gap:10px;margin-top:18px}
+#modal .btns button{flex:1;padding:14px;border-radius:12px;font-size:16px;cursor:pointer}
+#modal-cancel{background:none;border:1px solid var(--line);color:var(--ink)}
+#modal-ok{background:var(--green);border:0;color:#fff;font-weight:700}
+#modal-ok:disabled{background:#9db8ab}
 </style>
 </head>
 <body>
@@ -76,10 +139,23 @@ h1{font-size:20px;letter-spacing:.04em}
   <div class="foot">JaneSpace · Logistics Operations</div>
 </div>
 <div id="app" hidden>
+ <aside id="side">
+  <div class="logo" role="img" aria-label="JaneSpace logistics operations"></div>
+  <div class="side-sub">Logistics Operations</div>
+  <nav>
+    <button data-view="sign" class="on"><b>◈</b>签收进度</button>
+    <button data-view="assign"><b>⇪</b>分配司机</button>
+  </nav>
+  <div class="sp"></div>
+  <div class="side-foot">JaneSpace · QLDBNE01</div>
+  <button id="logout2" title="清除记住的密码">退出登录</button>
+ </aside>
+ <main>
   <div class="head">
-    <div class="brand"><div class="logo" role="img" aria-label="JaneSpace"></div><h1>签收进度</h1></div>
+    <div class="brand"><div class="logo" role="img" aria-label="JaneSpace"></div><h1 id="view-title">签收进度</h1></div>
     <button id="logout" title="清除记住的密码">退出</button>
   </div>
+  <section id="view-sign">
   <div class="sub" id="updated"></div>
   <div class="note" id="stale" hidden>数据已超过 30 分钟未更新，可能同步中断，请稍后再看。</div>
   <div class="tabs" id="tabs">
@@ -92,7 +168,34 @@ h1{font-size:20px;letter-spacing:.04em}
   </div>
   <div class="err" id="perr"></div>
   <div id="content"></div>
+  </section>
+  <section id="view-assign" hidden>
+    <div class="sub" id="ob-updated"></div>
+    <div id="ob-list"></div>
+    <div class="assign-bar">
+      <input type="search" id="driver-search" placeholder="搜索司机编号，如 Jane8001">
+      <select id="driver-select"></select>
+      <div class="seg-date" id="seg-date">
+        <button data-d="today">当天派送</button>
+        <button data-d="t1" class="on">T+1 派送（默认）</button>
+      </div>
+      <button id="assign-submit" disabled>勾选三段码后分配</button>
+      <div class="err" id="assign-err"></div>
+    </div>
+    <h2 class="sec">分配记录</h2>
+    <div id="assign-records"></div>
+  </section>
+ </main>
+ <nav id="bottomnav">
+   <button data-view="sign" class="on"><b>◈</b>签收进度</button>
+   <button data-view="assign"><b>⇪</b>分配司机</button>
+ </nav>
 </div>
+<div id="modal" hidden><div class="sheet">
+  <h2>确认分配</h2>
+  <div id="modal-body"></div>
+  <div class="btns"><button id="modal-cancel">取消</button><button id="modal-ok">确认提交</button></div>
+</div></div>
 <script>
 let DATA=null, tab='default', CURPW=null;
 const PW_KEY='jt-sign-pw';
@@ -107,10 +210,10 @@ async function decrypt(pw,enc){
 function normalize(d){
   // v3 {default, ranges, days}; v2 {default, days}; legacy {today, yesterday, last3days}
   if(d&&(d.default!==undefined||d.days||d.ranges))
-    return{default:d.default||null,days:d.days||{},ranges:d.ranges||{}};
+    return{default:d.default||null,days:d.days||{},ranges:d.ranges||{},outbound:d.outbound||null,drivers:d.drivers||[],assign:d.assign||null};
   const days={};
   for(const k of['today','yesterday'])if(d&&d[k])days[d[k].date_from]=d[k];
-  return{default:(d&&d.last3days)||null,days,ranges:{}};
+  return{default:(d&&d.last3days)||null,days,ranges:{},outbound:null,drivers:[],assign:null};
 }
 async function unlock(pw,remember){
   const enc=await (await fetch('data.json?t='+Date.now())).json();
@@ -287,9 +390,151 @@ setInterval(async()=>{
   try{
     const enc=await (await fetch('data.json?t='+Date.now())).json();
     DATA=normalize(await decrypt(CURPW,enc));
-    render();
+    render();if(view==='assign')renderAssign();
   }catch(e){/* keep showing last good data */}
 },60000);
+
+/* ---- views + assign ---- */
+let view='sign', obSel=new Set(), segDate='t1', pendingReq=null;
+function setView(v){
+  view=v;
+  $('view-sign').hidden=v!=='sign';
+  $('view-assign').hidden=v!=='assign';
+  $('view-title').textContent=v==='sign'?'签收进度':'分配司机';
+  document.querySelectorAll('#side nav button,#bottomnav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
+  if(v==='assign')renderAssign();
+}
+document.querySelectorAll('#side nav button,#bottomnav button').forEach(b=>b.onclick=()=>setView(b.dataset.view));
+$('logout2').onclick=logout;
+function esc(x){return String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function driverSort(a,b){
+  const ra=/^jane/i.test(a.code)?0:1, rb=/^jane/i.test(b.code)?0:1;
+  return ra-rb||naturalCmp(a.code,b.code);
+}
+function renderDrivers(){
+  const q=($('driver-search').value||'').toLowerCase();
+  const list=(DATA.drivers||[]).slice().sort(driverSort)
+    .filter(d=>!q||(d.code+' '+(d.name||'')).toLowerCase().includes(q));
+  const cur=$('driver-select').value;
+  $('driver-select').innerHTML=list.length
+    ?list.map(d=>'<option value="'+esc(d.code)+'">'+esc(d.code)+(d.name&&d.name!==d.code?' · '+esc(d.name):'')+'</option>').join('')
+    :'<option value="">无匹配司机</option>';
+  if(cur&&list.some(d=>d.code===cur))$('driver-select').value=cur;
+}
+function renderAssign(){
+  const ob=DATA.outbound;
+  if(!ob||!ob.rows){
+    $('ob-updated').textContent='';
+    $('ob-list').innerHTML='<div class="empty">出仓数据同步中，下一轮同步后显示。</div>';
+  }else{
+    $('ob-updated').textContent='当天出仓 · 更新 '+fmtTime(ob.fetched_at)+' · 共 '+ob.rows.length+' 组';
+    const rows=ob.rows.slice().sort((a,b)=>b.pending-a.pending);
+    $('ob-list').innerHTML=rows.map(r=>{
+      const sel=obSel.has(r.segment);
+      return '<label class="ob-card'+(sel?' sel':'')+(r.pending?'':' zero')+'">'+
+        '<input type="checkbox" data-seg="'+esc(r.segment)+'"'+(sel?' checked':'')+(r.pending?'':' disabled')+'>'+
+        '<span><span class="seg">'+esc(r.segment)+'</span>'+
+        '<span class="meta" style="display:block">已分配 '+r.assigned+' · 总票数 '+r.total+'</span></span>'+
+        '<span class="pend"><b>'+r.pending+'</b><span>待分配</span></span></label>';
+    }).join('');
+    document.querySelectorAll('#ob-list input').forEach(c=>c.onchange=()=>{
+      c.checked?obSel.add(c.dataset.seg):obSel.delete(c.dataset.seg);
+      renderAssignBar();
+      c.closest('.ob-card').classList.toggle('sel',c.checked);
+    });
+  }
+  renderDrivers();renderAssignBar();renderRecords();
+}
+function selectedRows(){
+  if(!DATA.outbound)return[];
+  return DATA.outbound.rows.filter(r=>obSel.has(r.segment));
+}
+function renderAssignBar(){
+  const rows=selectedRows(),n=rows.reduce((a,r)=>a+r.pending,0);
+  const btn=$('assign-submit');
+  btn.disabled=!rows.length||!$('driver-select').value;
+  btn.textContent=rows.length?('分配 '+rows.length+' 组 · '+n+' 票'):'勾选三段码后分配';
+}
+$('driver-search').addEventListener('input',()=>{renderDrivers();renderAssignBar();});
+$('driver-select').addEventListener('change',renderAssignBar);
+$('seg-date').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  segDate=b.dataset.d;
+  document.querySelectorAll('#seg-date button').forEach(x=>x.classList.toggle('on',x===b));
+});
+function renderRecords(){
+  const recs=(DATA.assign&&DATA.assign.records)||[];
+  const local=JSON.parse(localStorage.getItem('jt-assign-local')||'[]');
+  const byId={};recs.forEach(r=>byId[r.id]=r);
+  const all=local.filter(r=>!byId[r.id]).concat(recs)
+    .sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||'')).slice(0,20);
+  const st={queued:['排队中','wait'],running:['执行中','wait'],done:['成功','ok'],failed:['失败','bad'],expired:['已过期未执行','bad']};
+  $('assign-records').innerHTML=all.length?all.map(r=>{
+    const s=st[r.status]||[r.status||'排队中','wait'];
+    return '<div class="rec"><span class="st '+s[1]+'">'+s[0]+'</span> · '+esc(r.driver)+' · '+(r.delivery==='today'?'当天':'T+1')+
+      '<div class="meta">'+r.segments.map(x=>esc(x.segment)+'（'+x.pending+'票）').join('、')+
+      '<br>'+fmtTime(r.created_at)+(r.message?' · '+esc(r.message):'')+'</div></div>';
+  }).join(''):'<div class="empty">暂无分配记录</div>';
+}
+$('assign-submit').onclick=()=>{
+  const rows=selectedRows();if(!rows.length)return;
+  pendingReq={
+    id:'a-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),
+    created_at:new Date().toISOString(),
+    driver:$('driver-select').value,
+    delivery:segDate,
+    outbound_date:DATA.outbound.date,
+    outbound_fetched_at:DATA.outbound.fetched_at,
+    segments:rows.map(r=>({segment:r.segment,pending:r.pending,assigned:r.assigned,total:r.total})),
+    status:'queued'
+  };
+  const n=rows.reduce((a,r)=>a+r.pending,0);
+  $('modal-body').innerHTML=
+    '<div class="kv"><span>司机</span><b>'+esc(pendingReq.driver)+'</b></div>'+
+    '<div class="kv"><span>派送日期</span><b>'+(segDate==='today'?'当天':'T+1（明天）')+'</b></div>'+
+    '<div class="kv"><span>分组</span><b>'+rows.length+' 组 · '+n+' 票</b></div>'+
+    rows.map(r=>'<div class="kv"><span>'+esc(r.segment)+'</span><b>'+r.pending+' 票</b></div>').join('')+
+    '<div class="meta" style="color:var(--mut);font-size:13px;margin-top:12px">提交后约 5 分钟内自动在后台执行；执行前会核对票数，票数变化则停下报错，不会乱分。</div>';
+  $('modal').hidden=false;
+};
+$('modal-cancel').onclick=()=>{$('modal').hidden=true;pendingReq=null;};
+async function decryptText(pw,enc){
+  const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(enc.salt),iterations:enc.iter,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(enc.iv)},key,b64(enc.ct));
+  return new TextDecoder().decode(pt);
+}
+$('modal-ok').onclick=async()=>{
+  if(!pendingReq)return;
+  const cfg=DATA.assign&&DATA.assign.config;
+  $('assign-err').textContent='';
+  if(!cfg||!cfg.repo||!cfg.token_enc){
+    $('modal').hidden=true;
+    $('assign-err').textContent='提交通道还没接通（等队列仓配置），这次没有提交。';
+    pendingReq=null;return;
+  }
+  $('modal-ok').disabled=true;$('modal-ok').textContent='提交中…';
+  try{
+    const token=await decryptText(CURPW,cfg.token_enc);
+    const path='queue/'+pendingReq.id+'.json';
+    const body={message:'assign '+pendingReq.id,branch:cfg.branch||'main',
+      content:btoa(unescape(encodeURIComponent(JSON.stringify(pendingReq,null,2))))};
+    const resp=await fetch('https://api.github.com/repos/'+cfg.repo+'/contents/'+path,{
+      method:'PUT',
+      headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json'},
+      body:JSON.stringify(body)});
+    if(!resp.ok)throw new Error('HTTP '+resp.status);
+    const local=JSON.parse(localStorage.getItem('jt-assign-local')||'[]');
+    local.unshift(pendingReq);localStorage.setItem('jt-assign-local',JSON.stringify(local.slice(0,20)));
+    obSel.clear();pendingReq=null;$('modal').hidden=true;
+    renderAssign();
+  }catch(e){
+    $('assign-err').textContent='提交失败：'+e.message+'，请重试。';
+    $('modal').hidden=true;
+  }finally{
+    $('modal-ok').disabled=false;$('modal-ok').textContent='确认提交';
+  }
+};
 </script>
 </body>
 </html>
