@@ -600,7 +600,7 @@ function renderRecords(){
   $('assign-records').innerHTML=shown.length?shown.map(r=>{
     const s=st[r.status]||[r.status||'排队中','wait'];
     return '<div class="rec"><span class="st '+s[1]+'">'+s[0]+'</span> · '+esc(r.driver)+' · '+(r.delivery==='today'?'当天':'T+1')+
-      '<div class="meta">'+r.segments.map(x=>esc(x.segment)+(x.suburb?' · '+esc(x.suburb):'')+'（'+x.pending+'票）').join('、')+
+      '<div class="meta">'+r.segments.map(x=>esc(x.segment)+(x.suburb?' · '+esc(x.suburb):'')+'（'+(x.pending||x.assigned||x.total||0)+'票）').join('、')+
       '<br>'+fmtTime(r.created_at)+(r.message?' · '+esc(r.message):'')+'</div></div>';
   }).join(''):'<div class="empty">这一天暂无分配记录</div>';
 }
