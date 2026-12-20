@@ -627,9 +627,8 @@ $('seg-date').addEventListener('click',e=>{
 });
 function renderRecords(){
   const recs=(DATA.assign&&DATA.assign.records)||[];
-  const local=JSON.parse(localStorage.getItem('jt-assign-local')||'[]');
-  const byId={};recs.forEach(r=>byId[r.id]=r);
-  const all=local.filter(r=>!byId[r.id]).concat(recs)
+  try{localStorage.removeItem('jt-assign-local');}catch(e){}
+  const all=recs.slice()
     .sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''));
   const rd=$('rec-date');
   if(rd&&!rd.value)rd.value=new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Brisbane'});
@@ -821,8 +820,6 @@ $('modal-ok').onclick=async()=>{
       headers:{'Content-Type':'application/json','X-JT-Ts':String(ts),'X-JT-Sig':sig},
       body});
     if(!resp.ok)throw new Error('HTTP '+resp.status);
-    const local=JSON.parse(localStorage.getItem('jt-assign-local')||'[]');
-    local.unshift(pendingReq);localStorage.setItem('jt-assign-local',JSON.stringify(local.slice(0,20)));
     const reqId=pendingReq.id;obSel.clear();pendingReq=null;$('modal').hidden=true;startFastPoll(reqId);
     renderAssign();
     $('assign-err').textContent='已提交，正在执行，结果自动更新。';
