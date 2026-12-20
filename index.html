@@ -158,6 +158,8 @@ h2.sec{font-size:16px;margin:22px 0 10px}
 .create-card label{display:block;font-size:14px;color:var(--mut);margin:12px 0 6px}
 .create-card input{width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;font-size:16px;background:var(--bg);color:var(--ink);box-sizing:border-box}
 #create-photo-preview{max-width:100%;border-radius:12px;margin-top:10px;display:none}
+.photo-btns{display:flex;gap:10px}
+.photo-btns button{flex:1;padding:13px;border:1px solid var(--green);border-radius:11px;background:none;color:var(--green-d);font-size:16px;font-weight:700;cursor:pointer}
 #create-preview{background:#eef7f2;border:1px solid #bfe3d2;border-radius:12px;padding:12px 14px;margin-top:14px;font-size:15px}
 #create-submit{width:100%;padding:14px;border:0;border-radius:12px;background:var(--green);color:#fff;font-size:16px;font-weight:700;cursor:pointer;margin-top:14px}
 </style>
@@ -251,8 +253,13 @@ h2.sec{font-size:16px;margin:22px 0 10px}
         <button data-r="north" class="on">北区</button>
         <button data-r="city">City 区</button>
       </div>
-      <label>驾照照片（拍照或上传）</label>
-      <input id="create-photo" type="file" accept="image/*" capture="environment">
+      <label>驾照照片</label>
+      <div class="photo-btns">
+        <button type="button" id="create-photo-camera-btn">拍照</button>
+        <button type="button" id="create-photo-upload-btn">上传文件</button>
+      </div>
+      <input id="create-photo-camera" type="file" accept="image/*" capture="environment" hidden>
+      <input id="create-photo-upload" type="file" accept="image/*" hidden>
       <img id="create-photo-preview" alt="驾照预览">
       <div id="create-preview"></div>
       <button id="create-submit">确认新建</button>
@@ -761,8 +768,10 @@ document.querySelectorAll('#create-region button').forEach(b=>b.onclick=()=>{
 });
 $('create-name').oninput=renderCreatePreview;
 let createPhotoData='';
-$('create-photo').onchange=()=>{
-  const f=$('create-photo').files[0];if(!f)return;
+$('create-photo-camera-btn').onclick=()=>$('create-photo-camera').click();
+$('create-photo-upload-btn').onclick=()=>$('create-photo-upload').click();
+const onCreatePhoto=e=>{
+  const f=e.target.files[0];if(!f)return;
   const img=new Image();
   img.onload=()=>{
     const scale=Math.min(1,1600/Math.max(img.width,img.height));
@@ -775,6 +784,8 @@ $('create-photo').onchange=()=>{
   };
   img.src=URL.createObjectURL(f);
 };
+$('create-photo-camera').onchange=onCreatePhoto;
+$('create-photo-upload').onchange=onCreatePhoto;
 $('create-submit').onclick=()=>{
   const name=($('create-name').value||'').trim();
   const phone=($('create-phone').value||'').trim();
