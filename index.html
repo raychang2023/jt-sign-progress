@@ -651,7 +651,7 @@ function renderRecords(){
     const s=st[r.status]||[r.status||'排队中','wait'];
     return '<div class="rec"><span class="st '+s[1]+'">'+s[0]+'</span> · '+esc(r.driver)+' · '+(r.delivery==='today'?'当天':'T+1')+
       '<div class="meta">'+r.segments.map(x=>esc(x.segment)+(x.suburb?' · '+esc(x.suburb):'')+'（'+(x.pending||x.assigned||x.total||0)+'票）').join('、')+
-      '<br>'+fmtTime(r.created_at)+(r.message?' · '+esc(r.message==='outbound_date 不是今天'?'出仓数据已跨天过期，未执行分配，请等数据刷新后重新提交':r.message):'')+'</div></div>';
+      '<br>'+fmtTime(r.created_at)+(r.message?' · '+esc(r.message==='outbound_date 不是今天'?'出仓数据已跨天过期，未执行分配；等今日出仓数据出现后重新提交':r.message):'')+'</div></div>';
   }).join(''):'<div class="empty">这一天暂无分配记录</div>';
 }
 $('rec-date').addEventListener('change',()=>{recDateTouched=true;renderRecords();});
@@ -659,7 +659,7 @@ $('rec-today').onclick=()=>{recDateTouched=false;$('rec-date').value=todayBne();
 $('assign-submit').onclick=()=>{
   const rows=selectedRows();if(!rows.length)return;
   if(!DATA.outbound||DATA.outbound.date!==todayBne()){
-    $('assign-err').textContent='出仓数据不是今天的（可能刚跨午夜），先等一分钟数据刷新后再提交，这次没有提交。';
+    $('assign-err').textContent='出仓数据还是昨天的，今日出仓数据还没出来，现在提交会被后台拒绝。等今日数据出现后再提交，这次没有提交。';
     return;
   }
   pendingReq={
