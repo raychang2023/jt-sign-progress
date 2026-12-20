@@ -162,6 +162,13 @@ h2.sec{font-size:16px;margin:22px 0 10px}
 .photo-btns button{flex:1;padding:13px;border:1px solid var(--green);border-radius:11px;background:none;color:var(--green-d);font-size:16px;font-weight:700;cursor:pointer}
 #create-preview{background:#eef7f2;border:1px solid #bfe3d2;border-radius:12px;padding:12px 14px;margin-top:14px;font-size:15px}
 #create-submit{width:100%;padding:14px;border:0;border-radius:12px;background:var(--green);color:#fff;font-size:16px;font-weight:700;cursor:pointer;margin-top:14px}
+#create-status{margin-top:14px;border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--bg)}
+#create-status .cs-title{font-weight:800;font-size:16px}
+#create-status .cs-title.wait{color:#b54708}#create-status .cs-title.ok{color:var(--green)}#create-status .cs-title.bad{color:#d92d20}
+#create-status .cs-meta{color:var(--mut);font-size:13px;margin-top:4px;line-height:1.55}
+#create-status .cs-result{margin-top:10px;background:#eef7f2;border:1px solid #bfe3d2;border-radius:12px;padding:12px 14px;font-size:17px;line-height:1.7;word-break:break-all}
+#create-status .cs-result b{font-size:19px}
+#create-copy{width:100%;padding:12px;border:1px solid var(--green);border-radius:11px;background:none;color:var(--green-d);font-size:15px;font-weight:700;cursor:pointer;margin-top:10px}
 </style>
 </head>
 <body>
@@ -264,6 +271,12 @@ h2.sec{font-size:16px;margin:22px 0 10px}
       <div id="create-preview"></div>
       <button id="create-submit">确认新建</button>
       <div class="err" id="create-err"></div>
+      <div id="create-status" hidden>
+        <div class="cs-title wait" id="create-status-title">提交中…</div>
+        <div class="cs-meta" id="create-status-meta">正在保存资料，请稍等，不要重复提交。</div>
+        <div class="cs-result" id="create-status-result" hidden></div>
+        <button type="button" id="create-copy" hidden>复制编号和密码</button>
+      </div>
     </div>
   </section>
  </main>
@@ -315,6 +328,8 @@ async function unlock(pw,remember){
   $('gate').hidden=true;$('app').hidden=false;
   try{const sv=sessionStorage.getItem('jt-view');if(sv&&sv!=='sign'&&typeof setView==='function')setView(sv);}catch(e){}
   initPicker();render();
+  try{const last=localStorage.getItem('jt-create-last');
+    if(last&&typeof startCreatePoll==='function')startCreatePoll(last);}catch(e){}
 }
 function logout(){
   localStorage.removeItem(PW_KEY);
@@ -696,24 +711,93 @@ function startFastPoll(reqId){
   fastPollTimer=setInterval(tick,2000);
   setTimeout(tick,2000);
 }
+/* ---- create driver status polling ---- */
+async function signedPost(path,obj){
+  const body=JSON.stringify(obj);
+  const ts=Math.floor(Date.now()/1000);
+  const keyRaw=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(CURPW));
+  const key=await crypto.subtle.importKey('raw',keyRaw,{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const sigBuf=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(ts+'.'+body));
+  const sig=[...new Uint8Array(sigBuf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  const resp=await fetch('https://janespacemac-mini.tail026e2a.ts.net'+path,{
+    method:'POST',headers:{'Content-Type':'application/json','X-JT-Ts':String(ts),'X-JT-Sig':sig},body});
+  const data=await resp.json().catch(()=>({}));
+  if(!resp.ok)throw new Error(data.error||('HTTP '+resp.status));
+  return data;
+}
+let createPollTimer=null,createResultText='';
+function showCreateStatus(title,cls,meta,result){
+  const box=$('create-status');box.hidden=false;
+  const t=$('create-status-title');t.textContent=title;t.className='cs-title '+cls;
+  $('create-status-meta').textContent=meta||'';
+  const r=$('create-status-result');
+  if(result){r.innerHTML=result;r.hidden=false;}else{r.hidden=true;r.innerHTML='';}
+  $('create-copy').hidden=!createResultText;
+}
+function renderCreateStatus(st){
+  const who=(st.code&&st.name)?st.code+'-'+st.name:(st.code||st.name||'');
+  if(st.status==='done'){
+    const code=st.account_code||st.code||'';
+    createResultText=code+(st.password?' 密码 '+st.password:'');
+    showCreateStatus('创建成功','ok','账号已建好，把编号和密码发给司机。',
+      '人员编号：<b>'+esc(code)+'</b>'+(st.password?'<br>密码：<b>'+esc(st.password)+'</b>':''));
+    return true;
+  }
+  createResultText='';
+  if(st.status==='failed'){
+    showCreateStatus('创建失败','bad',(who?who+' · ':'')+(st.error||'创建失败，请联系处理。'));
+    return true;
+  }
+  if(st.status==='creating'){
+    showCreateStatus('创建中…','wait',(who?who+' · ':'')+'正在后台建号，通常需要一些时间，结果会自动显示在这里。');
+  }else if(st.status==='queued'){
+    showCreateStatus('排队中','wait',(who?who+' · ':'')+'已排队等待创建，结果会自动显示在这里。');
+  }else if(st.status==='not-found'){
+    showCreateStatus('未找到提交记录','bad','服务器上没有这条资料，请重新提交。');
+    return true;
+  }else{ // saved-pending-create: executor not connected yet
+    showCreateStatus('资料已保存，待创建','wait',(who?who+' · ':'')+'资料和驾照照片已保存，建号执行端接通后处理，编号和密码会显示在这里。');
+  }
+  return false;
+}
+function startCreatePoll(id){
+  if(createPollTimer)clearInterval(createPollTimer);
+  try{localStorage.setItem('jt-create-last',id);}catch(e){}
+  const started=Date.now();
+  const tick=async()=>{
+    if(!CURPW){clearInterval(createPollTimer);createPollTimer=null;return;}
+    try{
+      const st=await signedPost('/driver-status',{id});
+      if(renderCreateStatus(st)){clearInterval(createPollTimer);createPollTimer=null;return;}
+    }catch(e){/* transient: keep polling */}
+    if(Date.now()-started>10*60*1000){
+      clearInterval(createPollTimer);createPollTimer=null;
+      $('create-status-meta').textContent+='（已停止自动查询，重新打开本页可继续查看结果。）';
+    }
+  };
+  createPollTimer=setInterval(tick,3000);
+  tick();
+}
+$('create-copy').onclick=async()=>{
+  if(!createResultText)return;
+  try{await navigator.clipboard.writeText(createResultText);$('create-copy').textContent='已复制';}
+  catch(e){$('create-copy').textContent='复制失败，请长按上方文字复制';}
+  setTimeout(()=>{$('create-copy').textContent='复制编号和密码';},2000);
+};
 $('modal-ok').onclick=async()=>{
   if(!pendingReq)return;
   if(pendingReq.type==='create-driver'){
-    $('modal-ok').disabled=true;$('modal-ok').textContent='保存中…';
+    const req=pendingReq;
+    $('modal-ok').disabled=true;$('modal-ok').textContent='提交中…';
+    $('create-err').textContent='';createResultText='';
+    showCreateStatus('提交中…','wait','正在保存 '+(req.code+'-'+req.name)+' 的资料和驾照照片，请稍等，不要重复提交。');
     try{
-      const body=JSON.stringify(pendingReq);
-      const ts=Math.floor(Date.now()/1000);
-      const keyRaw=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(CURPW));
-      const key=await crypto.subtle.importKey('raw',keyRaw,{name:'HMAC',hash:'SHA-256'},false,['sign']);
-      const sigBuf=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(ts+'.'+body));
-      const sig=[...new Uint8Array(sigBuf)].map(b=>b.toString(16).padStart(2,'0')).join('');
-      const resp=await fetch('https://janespacemac-mini.tail026e2a.ts.net/driver-profile',{
-        method:'POST',headers:{'Content-Type':'application/json','X-JT-Ts':String(ts),'X-JT-Sig':sig},body});
-      if(!resp.ok)throw new Error('HTTP '+resp.status);
-      $('create-err').textContent='资料和驾照照片已保存，建号执行端接通后处理。';
+      const data=await signedPost('/driver-profile',req);
       pendingReq=null;$('modal').hidden=true;
+      renderCreateStatus({status:data.status||'saved-pending-create',code:req.code,name:req.name});
+      startCreatePoll(req.id);
     }catch(e){
-      $('create-err').textContent='保存失败：'+e.message+'，资料没有保存，请重试。';
+      showCreateStatus('提交失败','bad','保存失败：'+e.message+'，资料没有保存，请重试。');
       $('modal').hidden=true;
     }finally{$('modal-ok').disabled=false;$('modal-ok').textContent='确认提交';}
     return;
