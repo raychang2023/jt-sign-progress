@@ -121,6 +121,14 @@ main{flex:1;min-width:0;max-width:640px;margin:0 auto;width:100%;padding:20px 16
 .ob-card .pend b{font-size:24px;color:var(--green)}
 .ob-card .pend span{display:block;font-size:11px;color:var(--mut)}
 .ob-card.zero{opacity:.75}.ob-card.zero .pend b{color:var(--mut)}
+.ob-wrap{margin-bottom:10px}.ob-wrap .ob-card{margin-bottom:0}
+.ob-expand{margin-left:auto;flex:none;background:none;border:1px solid var(--line);border-radius:9px;padding:6px 10px;font-size:12px;color:var(--green);cursor:pointer}
+.ob-subs{margin:6px 0 0 34px;display:flex;flex-direction:column;gap:6px}
+.ob-sub{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:10px 13px;cursor:pointer;font-size:14px}
+.ob-sub.sel{border-color:var(--green);box-shadow:0 0 0 2px rgba(10,138,95,.18)}
+.ob-sub input{width:19px;height:19px;accent-color:var(--green);flex:none;cursor:pointer}
+.ob-sub .pend{margin-left:auto;text-align:right}.ob-sub .pend b{color:var(--green);font-size:17px}
+.ob-sub .meta{color:var(--mut);font-size:12px}
 .assign-bar{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 10px 30px rgba(10,30,20,.14);margin-top:14px}
 
 .assign-bar select,.assign-bar input[type=search]{width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;font-size:15px;background:var(--bg);color:var(--ink);margin-bottom:10px}
@@ -460,7 +468,7 @@ setInterval(async()=>{
 },60000);
 
 /* ---- views + assign ---- */
-let view='sign', obSel=new Set(), segDate='t1', pendingReq=null;
+let view='sign', obSel=new Set(), obOpen=new Set(), segDate='t1', pendingReq=null;
 function setView(v){
   view=v;try{sessionStorage.setItem('jt-view',v);}catch(e){}
   $('view-sign').hidden=v!=='sign';
@@ -499,24 +507,69 @@ function renderAssign(){
     const rows=ob.rows.slice().sort((a,b)=>lastCode(a.segment)-lastCode(b.segment)||String(a.segment).localeCompare(String(b.segment)));
     $('ob-list').innerHTML=rows.map(r=>{
       const sel=obSel.has(r.segment);
-      return '<label class="ob-card'+(sel?' sel':'')+(r.pending?'':' zero')+'">'+
+      const subs=r.suburbs||[];
+      const open=obOpen.has(r.segment);
+      let h='<div class="ob-wrap"><label class="ob-card'+(sel?' sel':'')+(r.pending?'':' zero')+'">'+
         '<input type="checkbox" data-seg="'+esc(r.segment)+'"'+(sel?' checked':'')+'>'+
         '<span><span class="seg">'+esc(r.segment)+'</span>'+
-        '<span class="meta" style="display:block">已分配 '+r.assigned+' · 总票数 '+r.total+'</span></span>'+
+        '<span class="meta" style="display:block">已分配 '+r.assigned+' · 总票数 '+r.total+(subs.length?' · '+subs.length+' 个小区':'')+'</span></span>'+
+        (subs.length?'<button type="button" class="ob-expand" data-open="'+esc(r.segment)+'">'+(open?'收起':'小区 ▾')+'</button>':'')+
         '<span class="pend"><b>'+r.pending+'</b><span>待分配</span></span></label>';
+      if(open&&subs.length){
+        h+='<div class="ob-subs">'+subs.map(x=>{
+          const key=r.segment+'|'+x.postcode+'|'+x.suburb;
+          const ssel=obSel.has(key);
+          return '<label class="ob-sub'+(ssel?' sel':'')+'">'+
+            '<input type="checkbox" data-seg="'+esc(r.segment)+'" data-sub="'+esc(key)+'">'+
+            '<span><b>'+esc(x.suburb)+'</b> <span class="meta">'+esc(x.postcode)+' · 已分配 '+x.assigned+' · 总 '+x.total+'</span></span>'+
+            '<span class="pend"><b>'+x.pending+'</b> <span class="meta">待分配</span></span></label>';
+        }).join('')+'</div>';
+        // restore checked state (set via DOM below to avoid quote issues)
+      }
+      return h+'</div>';
     }).join('');
-    document.querySelectorAll('#ob-list input').forEach(c=>c.onchange=()=>{
-      c.checked?obSel.add(c.dataset.seg):obSel.delete(c.dataset.seg);
-      renderAssignBar();
-      c.closest('.ob-card').classList.toggle('sel',c.checked);
+    document.querySelectorAll('#ob-list input[data-sub]').forEach(c=>{
+      c.checked=obSel.has(c.dataset.sub);
+    });
+    document.querySelectorAll('#ob-list .ob-expand').forEach(b=>b.onclick=e=>{
+      e.preventDefault();e.stopPropagation();
+      obOpen.has(b.dataset.open)?obOpen.delete(b.dataset.open):obOpen.add(b.dataset.open);
+      renderAssign();
+    });
+    document.querySelectorAll('#ob-list input[type=checkbox]').forEach(c=>c.onchange=()=>{
+      const seg=c.dataset.seg, sub=c.dataset.sub;
+      if(sub){
+        if(c.checked){obSel.delete(seg);obSel.add(sub);}
+        else obSel.delete(sub);
+      }else{
+        if(c.checked){
+          [...obSel].forEach(k=>{if(k.startsWith(seg+'|'))obSel.delete(k);});
+          obSel.add(seg);
+        }else obSel.delete(seg);
+      }
+      renderAssign();
     });
   }
   renderDrivers();renderAssignBar();renderRecords();
 }
 function selectedRows(){
   if(!DATA.outbound)return[];
-  return DATA.outbound.rows.filter(r=>obSel.has(r.segment));
+  const out=[];
+  for(const r of DATA.outbound.rows){
+    if(obSel.has(r.segment)){
+      out.push({segment:r.segment,pending:r.pending,assigned:r.assigned,total:r.total});
+      continue;
+    }
+    for(const x of (r.suburbs||[])){
+      if(obSel.has(r.segment+'|'+x.postcode+'|'+x.suburb)){
+        out.push({segment:r.segment,postcode:x.postcode,suburb:x.suburb,
+                  pending:x.pending,assigned:x.assigned,total:x.total});
+      }
+    }
+  }
+  return out;
 }
+function segLabel(r){return r.segment+(r.suburb?' · '+r.suburb:'');}
 function renderAssignBar(){
   const rows=selectedRows(),n=rows.reduce((a,r)=>a+r.pending,0),m=rows.reduce((a,r)=>a+r.assigned,0);
   const btn=$('assign-submit');
@@ -547,7 +600,7 @@ function renderRecords(){
   $('assign-records').innerHTML=shown.length?shown.map(r=>{
     const s=st[r.status]||[r.status||'排队中','wait'];
     return '<div class="rec"><span class="st '+s[1]+'">'+s[0]+'</span> · '+esc(r.driver)+' · '+(r.delivery==='today'?'当天':'T+1')+
-      '<div class="meta">'+r.segments.map(x=>esc(x.segment)+'（'+x.pending+'票）').join('、')+
+      '<div class="meta">'+r.segments.map(x=>esc(x.segment)+(x.suburb?' · '+esc(x.suburb):'')+'（'+x.pending+'票）').join('、')+
       '<br>'+fmtTime(r.created_at)+(r.message?' · '+esc(r.message):'')+'</div></div>';
   }).join(''):'<div class="empty">这一天暂无分配记录</div>';
 }
@@ -562,7 +615,7 @@ $('assign-submit').onclick=()=>{
     delivery:segDate,
     outbound_date:DATA.outbound.date,
     outbound_fetched_at:DATA.outbound.fetched_at,
-    segments:rows.map(r=>({segment:r.segment,pending:r.pending,assigned:r.assigned,total:r.total})),
+    segments:rows.map(r=>({segment:r.segment,postcode:r.postcode||'',suburb:r.suburb||'',pending:r.pending,assigned:r.assigned,total:r.total})),
     status:'queued'
   };
   const n=rows.reduce((a,r)=>a+r.pending,0),m=rows.reduce((a,r)=>a+r.assigned,0);
@@ -570,7 +623,7 @@ $('assign-submit').onclick=()=>{
     '<div class="kv"><span>司机</span><b>'+esc(pendingReq.driver)+'</b></div>'+
     '<div class="kv"><span>派送日期</span><b>'+(segDate==='today'?'当天':'T+1（明天）')+'</b></div>'+
     '<div class="kv"><span>分组</span><b>'+rows.length+' 组 · 待分配 '+n+' 票'+(m?' · 已分配 '+m+' 票':'')+'</b></div>'+
-    rows.map(r=>'<div class="kv"><span>'+esc(r.segment)+'</span><b>待分配 '+r.pending+' · 已分配 '+r.assigned+'</b></div>').join('')+
+    rows.map(r=>'<div class="kv"><span>'+esc(segLabel(r))+'</span><b>待分配 '+r.pending+' · 已分配 '+r.assigned+'</b></div>').join('')+
     '<div class="meta" style="color:var(--mut);font-size:13px;margin-top:12px">提交后约 30 秒内自动在后台执行；执行前会核对票数，票数变化则停下报错，不会乱分。</div>';
   $('modal').hidden=false;
 };
