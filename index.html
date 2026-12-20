@@ -148,8 +148,9 @@ function queryCustom(){
   const span=(new Date(to)-new Date(from))/86400000+1;
   if(span>3){$('perr').textContent='自选最多跨 3 天，请缩小范围';return;}
   const s=aggregateDays(DATA.days,from,to);
-  const notes=s.missing.length?
+  let notes=s.missing.length?
     '<div class="note">'+s.missing.join('、')+' 无数据（未抓取或当日无派送），汇总不含该日。</div>':'';
+  notes+='<div class="sub">自选为逐日数据汇总，未分配未签数与后台区间查询可能略有差异。</div>';
   renderSnap(s,notes);
 }
 function initPicker(){
