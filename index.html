@@ -500,7 +500,7 @@ function renderAssign(){
     $('ob-list').innerHTML=rows.map(r=>{
       const sel=obSel.has(r.segment);
       return '<label class="ob-card'+(sel?' sel':'')+(r.pending?'':' zero')+'">'+
-        '<input type="checkbox" data-seg="'+esc(r.segment)+'"'+(sel?' checked':'')+''>'+
+        '<input type="checkbox" data-seg="'+esc(r.segment)+'"'+(sel?' checked':'')+'>'+
         '<span><span class="seg">'+esc(r.segment)+'</span>'+
         '<span class="meta" style="display:block">已分配 '+r.assigned+' · 总票数 '+r.total+'</span></span>'+
         '<span class="pend"><b>'+r.pending+'</b><span>待分配</span></span></label>';
