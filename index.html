@@ -264,7 +264,7 @@ function normalize(d){
   return{default:(d&&d.last3days)||null,days,ranges:{},outbound:null,drivers:[],assign:null};
 }
 async function unlock(pw,remember){
-  const enc=await (await fetch('data.json?t='+Date.now())).json();
+  const enc=await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
   DATA=normalize(await decrypt(pw,enc));
   CURPW=pw;
   // Remembered: localStorage, auto-login next visit. Not remembered:
@@ -461,7 +461,7 @@ if(savedLocal){
 setInterval(async()=>{
   if(!CURPW||!DATA)return;
   try{
-    const enc=await (await fetch('data.json?t='+Date.now())).json();
+    const enc=await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
     DATA=normalize(await decrypt(CURPW,enc));
     render();if(view==='assign')renderAssign();if(view==='records')renderRecords();
   }catch(e){/* keep showing last good data */}
@@ -644,7 +644,7 @@ function startFastPoll(reqId){
   const tick=async()=>{
     if(!CURPW||Date.now()-started>90000){clearInterval(fastPollTimer);fastPollTimer=null;return;}
     try{
-      const enc=await (await fetch('data.json?t='+Date.now())).json();
+      const enc=await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
       DATA=normalize(await decrypt(CURPW,enc));
       render();if(view==='assign')renderAssign();if(view==='records')renderRecords();
       const rec=((DATA.assign&&DATA.assign.records)||[]).find(r=>r.id===reqId);
