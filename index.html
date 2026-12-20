@@ -70,11 +70,12 @@ async function decrypt(pw,enc){
   return JSON.parse(new TextDecoder().decode(pt));
 }
 function normalize(d){
-  // v2 {default, days}; legacy {today, yesterday, last3days}
-  if(d&&(d.default!==undefined||d.days))return{default:d.default||null,days:d.days||{}};
+  // v3 {default, ranges, days}; v2 {default, days}; legacy {today, yesterday, last3days}
+  if(d&&(d.default!==undefined||d.days||d.ranges))
+    return{default:d.default||null,days:d.days||{},ranges:d.ranges||{}};
   const days={};
   for(const k of['today','yesterday'])if(d&&d[k])days[d[k].date_from]=d[k];
-  return{default:(d&&d.last3days)||null,days};
+  return{default:(d&&d.last3days)||null,days,ranges:{}};
 }
 async function unlock(pw){
   const enc=await (await fetch('data.json?t='+Date.now())).json();
@@ -147,10 +148,22 @@ function queryCustom(){
   if(from>to){$('perr').textContent='开始日期不能晚于结束日期';return;}
   const span=(new Date(to)-new Date(from))/86400000+1;
   if(span>3){$('perr').textContent='自选最多跨 3 天，请缩小范围';return;}
+  // Exact backend range snapshot first: identical to querying JMS
+  // with the same dates. Per-day sum is only a fallback until that
+  // exact range has been fetched.
+  const exact=DATA.ranges[from+'_'+to];
+  if(exact){
+    renderSnap(exact,'<div class="sub">与后台同区间查询一致，更新时间见上方。</div>');
+    return;
+  }
+  if(exact===null){
+    renderSnap(null,'<div class="note">后台该区间无数据。</div>');
+    return;
+  }
   const s=aggregateDays(DATA.days,from,to);
   let notes=s.missing.length?
     '<div class="note">'+s.missing.join('、')+' 无数据（未抓取或当日无派送），汇总不含该日。</div>':'';
-  notes+='<div class="sub">自选为逐日数据汇总，未分配未签数与后台区间查询可能略有差异。</div>';
+  notes+='<div class="sub">该区间精确数据抓取中，暂为逐日汇总，未分配未签数与后台区间查询可能略有差异。</div>';
   renderSnap(s,notes);
 }
 function initPicker(){
@@ -178,6 +191,17 @@ $('go').onclick=async()=>{
 $('pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click();});
 const saved=localStorage.getItem('jt-sign-pw');
 if(saved)unlock(saved).catch(()=>{localStorage.removeItem('jt-sign-pw');});
+// Auto-refresh: re-fetch encrypted data every 60s and re-render the
+// current tab, so an open page tracks syncs without manual reload.
+setInterval(async()=>{
+  const pw=localStorage.getItem('jt-sign-pw');
+  if(!pw||!DATA)return;
+  try{
+    const enc=await (await fetch('data.json?t='+Date.now())).json();
+    DATA=normalize(await decrypt(pw,enc));
+    render();
+  }catch(e){/* keep showing last good data */}
+},60000);
 </script>
 </body>
 </html>
