@@ -512,7 +512,7 @@ $('assign-submit').onclick=()=>{
     '<div class="kv"><span>派送日期</span><b>'+(segDate==='today'?'当天':'T+1（明天）')+'</b></div>'+
     '<div class="kv"><span>分组</span><b>'+rows.length+' 组 · '+n+' 票</b></div>'+
     rows.map(r=>'<div class="kv"><span>'+esc(r.segment)+'</span><b>'+r.pending+' 票</b></div>').join('')+
-    '<div class="meta" style="color:var(--mut);font-size:13px;margin-top:12px">提交后约 5 分钟内自动在后台执行；执行前会核对票数，票数变化则停下报错，不会乱分。</div>';
+    '<div class="meta" style="color:var(--mut);font-size:13px;margin-top:12px">提交后约 30 秒内自动在后台执行；执行前会核对票数，票数变化则停下报错，不会乱分。</div>';
   $('modal').hidden=false;
 };
 $('modal-cancel').onclick=()=>{$('modal').hidden=true;pendingReq=null;};
@@ -524,30 +524,27 @@ async function decryptText(pw,enc){
 }
 $('modal-ok').onclick=async()=>{
   if(!pendingReq)return;
-  const cfg=DATA.assign&&DATA.assign.config;
   $('assign-err').textContent='';
-  if(!cfg||!cfg.repo||!cfg.token_enc){
-    $('modal').hidden=true;
-    $('assign-err').textContent='提交通道还没接通（等队列仓配置），这次没有提交。';
-    pendingReq=null;return;
-  }
   $('modal-ok').disabled=true;$('modal-ok').textContent='提交中…';
   try{
-    const token=await decryptText(CURPW,cfg.token_enc);
-    const path='queue/'+pendingReq.id+'.json';
-    const body={message:'assign '+pendingReq.id,branch:cfg.branch||'main',
-      content:btoa(unescape(encodeURIComponent(JSON.stringify(pendingReq,null,2))))};
-    const resp=await fetch('https://api.github.com/repos/'+cfg.repo+'/contents/'+path,{
-      method:'PUT',
-      headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json'},
-      body:JSON.stringify(body)});
+    const body=JSON.stringify(pendingReq);
+    const ts=Math.floor(Date.now()/1000);
+    const keyRaw=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(CURPW));
+    const key=await crypto.subtle.importKey('raw',keyRaw,{name:'HMAC',hash:'SHA-256'},false,['sign']);
+    const sigBuf=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(ts+'.'+body));
+    const sig=[...new Uint8Array(sigBuf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+    const resp=await fetch('https://janespacemac-mini.tail026e2a.ts.net/assign',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','X-JT-Ts':String(ts),'X-JT-Sig':sig},
+      body});
     if(!resp.ok)throw new Error('HTTP '+resp.status);
     const local=JSON.parse(localStorage.getItem('jt-assign-local')||'[]');
     local.unshift(pendingReq);localStorage.setItem('jt-assign-local',JSON.stringify(local.slice(0,20)));
     obSel.clear();pendingReq=null;$('modal').hidden=true;
     renderAssign();
+    $('assign-err').textContent='已提交，约30秒内执行，结果看分配记录。';
   }catch(e){
-    $('assign-err').textContent='提交失败：'+e.message+'，请重试。';
+    $('assign-err').textContent='提交失败：'+e.message+'，这次没有提交，请重试。';
     $('modal').hidden=true;
   }finally{
     $('modal-ok').disabled=false;$('modal-ok').textContent='确认提交';
