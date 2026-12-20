@@ -55,7 +55,9 @@ h1{font-size:20px;letter-spacing:.04em}
 .range-box{flex:1;display:flex;align-items:center;gap:9px;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:13px 14px;font-size:16px;color:var(--ink);cursor:pointer;text-align:left}
 .range-box .cal{color:var(--green);font-size:18px}
 .range-box .chev{margin-left:auto;color:var(--mut)}
-.range-row .qbtn{padding:0 26px;border:0;border-radius:13px;background:#0a6b45;color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+.range-row input[type=date]{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:12px 10px;font-size:15px;color:var(--ink)}
+.range-row .tilde{align-self:center;color:var(--mut)}
+.range-row .qbtn{padding:0 22px;border:0;border-radius:13px;background:#0a6b45;color:#fff;font-size:16px;font-weight:600;cursor:pointer}
 .detail-head{display:flex;align-items:center;justify-content:space-between;margin:4px 0 12px}
 .detail-head h2{font-size:20px}
 .detail-head select{padding:9px 10px;border:1px solid var(--line);border-radius:11px;background:var(--card);color:var(--ink);font-size:14px}
@@ -210,18 +212,8 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <div class="sub" id="updated"></div>
   <div class="note" id="stale" hidden>数据已超过 30 分钟未更新，可能同步中断，请稍后再看。</div>
   <div class="range-row">
-    <button class="range-box" id="range-box"><span class="cal">▦</span><span id="range-text">近3天</span><span class="chev">⌄</span></button>
-    <button class="qbtn" id="query2">查询</button>
-  </div>
-  <div id="range-panel" hidden>
-  <div class="tabs" id="tabs">
-    <button data-r="default" class="on">默认（近3天）</button>
-    <button data-r="custom">自选时间</button>
-  </div>
-  <div class="picker" id="picker" hidden>
-    <input type="date" id="from"><span>~</span><input type="date" id="to">
-    <button id="query">查询</button>
-  </div>
+    <input type="date" id="from"><span class="tilde">~</span><input type="date" id="to">
+    <button class="qbtn" id="query">查询</button>
   </div>
   <div class="err" id="perr"></div>
   <div id="content"></div>
@@ -301,7 +293,7 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <div class="btns"><button id="modal-cancel">取消</button><button id="modal-ok">确认提交</button></div>
 </div></div>
 <script>
-let DATA=null, tab='default', CURPW=null;
+let DATA=null, CURPW=null;
 const PW_KEY='jt-sign-pw';
 const $=id=>document.getElementById(id);
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -414,7 +406,6 @@ function renderSnap(s,notes){
     c.innerHTML=(notes||'')+'<div class="empty">该时间段暂无数据</div>';dl.innerHTML='';return;
   }
   $('updated').textContent=fmtTime(s.fetched_at||new Date().toISOString())+' 更新（布里斯班）';
-  $('range-text').textContent=fmtRange(s.date_from,s.date_to);
   $('stale').hidden=!s.fetched_at||(Date.now()-new Date(s.fetched_at))<30*60*1000;
   const rate=Math.min(100,s.total_rate),C=2*Math.PI*48;
   c.innerHTML=(notes||'')+'<div class="total"><div class="top"><div><div class="lab">整体签收率</div>'+
@@ -439,12 +430,10 @@ function renderSnap(s,notes){
 }
 function render(){
   $('perr').textContent='';
-  if(tab==='default'){
-    if(!DATA.default){$('content').innerHTML='<div class="empty">等待首次同步…</div>';$('updated').textContent='';return;}
-    renderSnap(DATA.default);
-  }else{
-    queryCustom();
-  }
+  if(!DATA.default){$('content').innerHTML='<div class="empty">等待首次同步…</div>';$('updated').textContent='';return;}
+  const from=$('from').value,to=$('to').value;
+  if(!from||!to||(from===DATA.default.date_from&&to===DATA.default.date_to))renderSnap(DATA.default);
+  else queryCustom();
 }
 function queryCustom(){
   const from=$('from').value,to=$('to').value;
@@ -477,19 +466,10 @@ function initPicker(){
   if(!latest)return;
   const earliest=dates.length?dates[0]:addDays(latest,-13);
   for(const id of['from','to']){$(id).min=earliest;$(id).max=latest;}
-  $('to').value=latest;
-  $('from').value=addDays(latest,-2)>=earliest?addDays(latest,-2):earliest;
+  $('to').value=(DATA.default&&DATA.default.date_to)||latest;
+  $('from').value=(DATA.default&&DATA.default.date_from)||(addDays(latest,-2)>=earliest?addDays(latest,-2):earliest);
 }
-$('tabs').addEventListener('click',e=>{
-  const b=e.target.closest('button');if(!b)return;
-  tab=b.dataset.r;
-  document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
-  $('picker').hidden=tab!=='custom';
-  render();
-});
-$('query').onclick=queryCustom;
-$('range-box').onclick=()=>{$('range-panel').hidden=!$('range-panel').hidden;};
-$('query2').onclick=()=>{if(tab==='custom')queryCustom();else render();};
+$('query').onclick=render;
 $('sign-sort').addEventListener('change',e=>{signSort=e.target.value;if(lastSnap)renderSnap(lastSnap,lastNotes);});
 $('sign-filter').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
