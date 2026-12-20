@@ -29,8 +29,12 @@ h1{font-size:20px;margin-bottom:4px}
 .mid .pct{color:#b54708}.mid .bar i{background:#f79009}
 .done .pct{color:#067647}
 #gate{max-width:340px;margin:18vh auto 0;text-align:center}
-#gate input{width:100%;padding:13px;font-size:17px;border:1px solid #d5dde4;border-radius:10px;text-align:center;margin:14px 0 10px}
+#gate input[type=password]{width:100%;padding:13px;font-size:17px;border:1px solid #d5dde4;border-radius:10px;text-align:center;margin:14px 0 10px}
 #gate button{width:100%;padding:13px;font-size:16px;background:#1677ff;color:#fff;border:0;border-radius:10px;cursor:pointer}
+.remember{display:flex;align-items:center;justify-content:center;gap:7px;color:#66727e;font-size:14px;margin:2px 0 12px;cursor:pointer}
+.remember input{width:17px;height:17px;accent-color:#1677ff}
+.head{display:flex;justify-content:space-between;align-items:baseline}
+#logout{background:none;border:0;color:#66727e;font-size:13px;cursor:pointer;padding:4px 0}
 .err{color:#d92d20;font-size:14px;min-height:20px}
 .note{background:#fff4e5;border:1px solid #f79009;color:#b54708;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
 .empty{text-align:center;color:#66727e;padding:40px 0}
@@ -41,11 +45,12 @@ h1{font-size:20px;margin-bottom:4px}
   <h1>签收进度</h1>
   <div class="sub">输入访问密码查看</div>
   <input id="pw" type="password" autocomplete="current-password" placeholder="密码">
+  <label class="remember"><input id="remember" type="checkbox" checked>记住密码</label>
   <button id="go">查看</button>
   <div class="err" id="err"></div>
 </div>
 <div id="app" hidden>
-  <h1>签收进度</h1>
+  <div class="head"><h1>签收进度</h1><button id="logout" title="清除记住的密码">退出</button></div>
   <div class="sub" id="updated"></div>
   <div class="note" id="stale" hidden>数据已超过 30 分钟未更新，可能同步中断，请稍后再看。</div>
   <div class="tabs" id="tabs">
@@ -60,7 +65,8 @@ h1{font-size:20px;margin-bottom:4px}
   <div id="content"></div>
 </div>
 <script>
-let DATA=null, tab='default';
+let DATA=null, tab='default', CURPW=null;
+const PW_KEY='jt-sign-pw';
 const $=id=>document.getElementById(id);
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function decrypt(pw,enc){
@@ -77,12 +83,30 @@ function normalize(d){
   for(const k of['today','yesterday'])if(d&&d[k])days[d[k].date_from]=d[k];
   return{default:(d&&d.last3days)||null,days,ranges:{}};
 }
-async function unlock(pw){
+async function unlock(pw,remember){
   const enc=await (await fetch('data.json?t='+Date.now())).json();
   DATA=normalize(await decrypt(pw,enc));
-  localStorage.setItem('jt-sign-pw',pw);
+  CURPW=pw;
+  // Remembered: localStorage, auto-login next visit. Not remembered:
+  // sessionStorage only, so closing the page requires the password again.
+  if(remember){
+    localStorage.setItem(PW_KEY,pw);
+    sessionStorage.removeItem(PW_KEY);
+  }else{
+    sessionStorage.setItem(PW_KEY,pw);
+    localStorage.removeItem(PW_KEY);
+  }
+  $('remember').checked=!!remember;
   $('gate').hidden=true;$('app').hidden=false;
   initPicker();render();
+}
+function logout(){
+  localStorage.removeItem(PW_KEY);
+  sessionStorage.removeItem(PW_KEY);
+  DATA=null;CURPW=null;
+  $('pw').value='';$('remember').checked=false;$('err').textContent='';
+  $('app').hidden=true;$('gate').hidden=false;
+  $('pw').focus();
 }
 function fmtTime(iso){
   return new Date(iso).toLocaleString('zh-CN',{timeZone:'Australia/Brisbane',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
@@ -212,20 +236,28 @@ $('tabs').addEventListener('click',e=>{
 $('query').onclick=queryCustom;
 $('go').onclick=async()=>{
   $('err').textContent='';
-  try{await unlock($('pw').value);}
+  try{await unlock($('pw').value,$('remember').checked);}
   catch(e){$('err').textContent='密码不对，或数据还没同步';}
 };
+$('logout').onclick=logout;
 $('pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click();});
-const saved=localStorage.getItem('jt-sign-pw');
-if(saved)unlock(saved).catch(()=>{localStorage.removeItem('jt-sign-pw');});
+const savedLocal=localStorage.getItem(PW_KEY);
+const savedSession=sessionStorage.getItem(PW_KEY);
+if(savedLocal){
+  // Existing remembered users: checkbox defaults to checked.
+  $('remember').checked=true;
+  unlock(savedLocal,true).catch(()=>{localStorage.removeItem(PW_KEY);});
+}else if(savedSession){
+  $('remember').checked=false;
+  unlock(savedSession,false).catch(()=>{sessionStorage.removeItem(PW_KEY);});
+}
 // Auto-refresh: re-fetch encrypted data every 60s and re-render the
 // current tab, so an open page tracks syncs without manual reload.
 setInterval(async()=>{
-  const pw=localStorage.getItem('jt-sign-pw');
-  if(!pw||!DATA)return;
+  if(!CURPW||!DATA)return;
   try{
     const enc=await (await fetch('data.json?t='+Date.now())).json();
-    DATA=normalize(await decrypt(pw,enc));
+    DATA=normalize(await decrypt(CURPW,enc));
     render();
   }catch(e){/* keep showing last good data */}
 },60000);
