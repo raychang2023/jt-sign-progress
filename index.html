@@ -147,6 +147,8 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <nav>
     <button data-view="sign" class="on"><b>◈</b>签收进度</button>
     <button data-view="assign"><b>⇪</b>分配司机</button>
+   <button data-view="records"><b>☰</b>分配记录</button>
+    <button data-view="records"><b>☰</b>分配记录</button>
   </nav>
   <div class="sp"></div>
   <div class="side-foot">JaneSpace · QLDBNE01</div>
@@ -184,7 +186,10 @@ h2.sec{font-size:16px;margin:22px 0 10px}
       <button id="assign-submit" disabled>勾选三段码后分配</button>
       <div class="err" id="assign-err"></div>
     </div>
-    <h2 class="sec">分配记录</h2>
+  </section>
+  <section id="view-records" hidden>
+    <div class="picker"><input type="date" id="rec-date"><button id="rec-today">今天</button></div>
+    <div class="sub" id="rec-count"></div>
     <div id="assign-records"></div>
   </section>
  </main>
@@ -402,9 +407,11 @@ function setView(v){
   view=v;
   $('view-sign').hidden=v!=='sign';
   $('view-assign').hidden=v!=='assign';
-  $('view-title').textContent=v==='sign'?'签收进度':'分配司机';
+  $('view-records').hidden=v!=='records';
+  $('view-title').textContent=v==='sign'?'签收进度':v==='assign'?'分配司机':'分配记录';
   document.querySelectorAll('#side nav button,#bottomnav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
   if(v==='assign')renderAssign();
+  if(v==='records')renderRecords();
 }
 document.querySelectorAll('#side nav button,#bottomnav button').forEach(b=>b.onclick=()=>setView(b.dataset.view));
 $('logout2').onclick=logout;
@@ -470,15 +477,22 @@ function renderRecords(){
   const local=JSON.parse(localStorage.getItem('jt-assign-local')||'[]');
   const byId={};recs.forEach(r=>byId[r.id]=r);
   const all=local.filter(r=>!byId[r.id]).concat(recs)
-    .sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||'')).slice(0,20);
+    .sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''));
+  const rd=$('rec-date');
+  if(rd&&!rd.value)rd.value=new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Brisbane'});
+  const day=rd?rd.value:'';
+  const shown=all.filter(r=>!day||new Date(r.created_at).toLocaleDateString('en-CA',{timeZone:'Australia/Brisbane'})===day);
+  if($('rec-count'))$('rec-count').textContent=day+' · 共 '+shown.length+' 条';
   const st={queued:['排队中','wait'],running:['执行中','wait'],done:['成功','ok'],failed:['失败','bad'],expired:['已过期未执行','bad']};
-  $('assign-records').innerHTML=all.length?all.map(r=>{
+  $('assign-records').innerHTML=shown.length?shown.map(r=>{
     const s=st[r.status]||[r.status||'排队中','wait'];
     return '<div class="rec"><span class="st '+s[1]+'">'+s[0]+'</span> · '+esc(r.driver)+' · '+(r.delivery==='today'?'当天':'T+1')+
       '<div class="meta">'+r.segments.map(x=>esc(x.segment)+'（'+x.pending+'票）').join('、')+
       '<br>'+fmtTime(r.created_at)+(r.message?' · '+esc(r.message):'')+'</div></div>';
-  }).join(''):'<div class="empty">暂无分配记录</div>';
+  }).join(''):'<div class="empty">这一天暂无分配记录</div>';
 }
+$('rec-date').addEventListener('change',renderRecords);
+$('rec-today').onclick=()=>{$('rec-date').value=new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Brisbane'});renderRecords();};
 $('assign-submit').onclick=()=>{
   const rows=selectedRows();if(!rows.length)return;
   pendingReq={
