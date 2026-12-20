@@ -169,6 +169,9 @@ h2.sec{font-size:16px;margin:22px 0 10px}
 #create-status .cs-result{margin-top:10px;background:#eef7f2;border:1px solid #bfe3d2;border-radius:12px;padding:12px 14px;font-size:17px;line-height:1.7;word-break:break-all}
 #create-status .cs-result b{font-size:19px}
 #create-refresh{width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;background:none;color:var(--green-d);font-size:15px;font-weight:700;cursor:pointer;margin-top:10px}
+#create-records-head{display:flex;align-items:center;justify-content:space-between;margin:22px 0 10px}
+#create-records-head h2{font-size:16px;margin:0}
+#create-records-refresh{padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--green-d);font-size:14px;font-weight:700;cursor:pointer}
 #create-copy{width:100%;padding:12px;border:1px solid var(--green);border-radius:11px;background:none;color:var(--green-d);font-size:15px;font-weight:700;cursor:pointer;margin-top:10px}
 </style>
 </head>
@@ -280,6 +283,9 @@ h2.sec{font-size:16px;margin:22px 0 10px}
         <button type="button" id="create-refresh">刷新状态</button>
       </div>
     </div>
+    <div id="create-records-head"><h2>建号记录</h2><button type="button" id="create-records-refresh">刷新记录</button></div>
+    <div class="sub" id="create-records-count"></div>
+    <div id="create-records"><div class="rec"><div class="meta">正在加载…</div></div></div>
   </section>
  </main>
  <nav id="bottomnav">
@@ -531,7 +537,7 @@ function setView(v){
   document.querySelectorAll('#side nav button,#bottomnav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
   if(v==='assign')renderAssign();
   if(v==='records')renderRecords();
-  if(v==='create')renderCreatePreview();
+  if(v==='create'){renderCreatePreview();if(typeof loadCreateRecords==='function')loadCreateRecords();}
 }
 document.querySelectorAll('#side nav button,#bottomnav button').forEach(b=>b.onclick=()=>setView(b.dataset.view));
 $('logout2').onclick=logout;
@@ -770,7 +776,7 @@ function startCreatePoll(id){createLastId=id;
     if(!CURPW){clearInterval(createPollTimer);createPollTimer=null;return;}
     try{
       const st=await signedPost('/driver-status',{id});
-      if(renderCreateStatus(st)){clearInterval(createPollTimer);createPollTimer=null;return;}
+      if(renderCreateStatus(st)){clearInterval(createPollTimer);createPollTimer=null;loadCreateRecords();return;}
     }catch(e){/* transient: keep polling */}
     if(Date.now()-started>10*60*1000){
       clearInterval(createPollTimer);createPollTimer=null;
@@ -813,7 +819,7 @@ $('modal-ok').onclick=async()=>{
       const data=await signedPost('/driver-profile',req);
       pendingReq=null;$('modal').hidden=true;clearCreateForm();
       renderCreateStatus({status:data.status||'saved-pending-create',code:req.code,name:req.name});
-      startCreatePoll(req.id);
+      startCreatePoll(req.id);loadCreateRecords();
     }catch(e){
       showCreateStatus('提交失败','bad','保存失败：'+e.message+'，资料没有保存，请重试。');
       $('modal').hidden=true;
@@ -846,6 +852,36 @@ $('modal-ok').onclick=async()=>{
     $('modal-ok').disabled=false;$('modal-ok').textContent='确认提交';
   }
 };
+
+
+/* ---- create driver records list ---- */
+const CREATE_ST={'done':['创建成功','ok'],'failed':['创建失败','bad'],'creating':['创建中','wait'],'queued':['排队中','wait'],'saved-pending-create':['待创建','wait']};
+function fmtUnix(sec){return sec?fmtTime(new Date(sec*1000).toISOString()):'';}
+async function loadCreateRecords(){
+  if(!CURPW)return;
+  const box=$('create-records');
+  try{
+    const data=await signedPost('/driver-records',{});
+    const recs=data.records||[];
+    $('create-records-count').textContent=recs.length?('共 '+recs.length+' 条，最新在前'):'';
+    box.innerHTML=recs.length?recs.map(r=>{
+      const st=CREATE_ST[r.status]||[r.status||'未知','wait'];
+      const code=r.account_code||r.code||'';
+      const who=(code&&r.name)?code+'-'+r.name:(code||r.name||'');
+      let meta=fmtUnix(r.saved_at);
+      if(r.region)meta+=' · '+(r.region==='city'?'City 区':'北区');
+      if(r.phone)meta+=' · '+r.phone;
+      let extra='';
+      if(r.status==='done')extra='<div class="meta">人员编号：<b>'+esc(code)+'</b>'+(r.password?' · 密码：<b>'+esc(r.password)+'</b>':'')+'</div>';
+      if(r.status==='failed'&&r.error)extra='<div class="meta">'+esc(r.error)+'</div>';
+      return '<div class="rec"><span class="st '+st[1]+'">'+st[0]+'</span> · '+esc(who)+
+        '<div class="meta">'+esc(meta)+'</div>'+extra+'</div>';
+    }).join(''):'<div class="rec"><div class="meta">还没有建号记录。</div></div>';
+  }catch(e){
+    box.innerHTML='<div class="rec"><div class="meta">记录加载失败：'+esc(e.message)+'，点刷新记录重试。</div></div>';
+  }
+}
+$('create-records-refresh').onclick=()=>loadCreateRecords();
 
 /* ---- create driver (page only, execution pending) ---- */
 let createRegion='north';
