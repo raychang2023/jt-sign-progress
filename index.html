@@ -120,7 +120,7 @@ main{flex:1;min-width:0;max-width:640px;margin:0 auto;width:100%;padding:20px 16
 .ob-card .pend{margin-left:auto;text-align:right;flex:none}
 .ob-card .pend b{font-size:24px;color:var(--green)}
 .ob-card .pend span{display:block;font-size:11px;color:var(--mut)}
-.ob-card.zero{opacity:.55}.ob-card.zero .pend b{color:var(--mut)}
+.ob-card.zero{opacity:.75}.ob-card.zero .pend b{color:var(--mut)}
 .assign-bar{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 10px 30px rgba(10,30,20,.14);margin-top:14px}
 
 .assign-bar select,.assign-bar input[type=search]{width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;font-size:15px;background:var(--bg);color:var(--ink);margin-bottom:10px}
@@ -500,7 +500,7 @@ function renderAssign(){
     $('ob-list').innerHTML=rows.map(r=>{
       const sel=obSel.has(r.segment);
       return '<label class="ob-card'+(sel?' sel':'')+(r.pending?'':' zero')+'">'+
-        '<input type="checkbox" data-seg="'+esc(r.segment)+'"'+(sel?' checked':'')+(r.pending?'':' disabled')+'>'+
+        '<input type="checkbox" data-seg="'+esc(r.segment)+'"'+(sel?' checked':'')+''>'+
         '<span><span class="seg">'+esc(r.segment)+'</span>'+
         '<span class="meta" style="display:block">已分配 '+r.assigned+' · 总票数 '+r.total+'</span></span>'+
         '<span class="pend"><b>'+r.pending+'</b><span>待分配</span></span></label>';
