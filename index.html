@@ -851,12 +851,8 @@ $('modal-ok').onclick=async()=>{
 let createRegion='north';
 function nextDriverCode(region){
   const codes=(DATA&&DATA.drivers||[]).map(d=>String(d.code||''));
-  if(region==='city'){
-    let m=8002;codes.forEach(c=>{const x=c.match(/^Jane(8\d{3})$/i);if(x)m=Math.max(m,parseInt(x[1],10));});
-    return 'Jane'+(m+1);
-  }
-  let m=50;codes.forEach(c=>{const x=c.match(/^Jane(0\d\d)$/i);if(x)m=Math.max(m,parseInt(x[1],10));});
-  return 'Jane'+String(m+1).padStart(3,'0');
+  let m=50;codes.forEach(c=>{const x=c.match(/^Jane(\d{3})c?$/i);if(x&&parseInt(x[1],10)<800)m=Math.max(m,parseInt(x[1],10));});
+  return 'Jane'+String(m+1).padStart(3,'0')+(region==='city'?'c':'');
 }
 function renderCreatePreview(){
   const code=nextDriverCode(createRegion);
