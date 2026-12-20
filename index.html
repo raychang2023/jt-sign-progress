@@ -91,6 +91,34 @@ function addDays(iso,n){
   const d=new Date(iso+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);
   return d.toISOString().slice(0,10);
 }
+// SORT-BEGIN
+// Jane 开头排最前按序号升序；其余编码按字母数字自然序；未分配（空编码）最后。
+function codeParts(code){
+  return String(code).split(/(\d+)/).filter(Boolean)
+    .map(p=>/^\d+$/.test(p)?{n:parseInt(p,10)}:{s:p.toLowerCase()});
+}
+function naturalCmp(a,b){
+  const pa=codeParts(a),pb=codeParts(b);
+  for(let i=0;i<Math.max(pa.length,pb.length);i++){
+    if(!pa[i])return -1;
+    if(!pb[i])return 1;
+    if(pa[i].n!==undefined&&pb[i].n!==undefined){
+      if(pa[i].n!==pb[i].n)return pa[i].n-pb[i].n;
+    }else{
+      const sa=pa[i].s!==undefined?pa[i].s:String(pa[i].n);
+      const sb=pb[i].s!==undefined?pb[i].s:String(pb[i].n);
+      if(sa!==sb)return sa<sb?-1:1;
+    }
+  }
+  return 0;
+}
+function sortRows(rows){
+  const rank=c=>!c?2:/^jane/i.test(c)?0:1;
+  return [...rows].sort((a,b)=>
+    rank(a.driver_code)-rank(b.driver_code)||
+    naturalCmp(a.driver_code||'',b.driver_code||''));
+}
+// SORT-END
 // AGGREGATE-BEGIN
 function aggregateDays(days,from,to){
   const byCode={},missing=[];let fetched=null;
@@ -103,9 +131,8 @@ function aggregateDays(days,from,to){
       a.signed+=r.signed;a.unsigned+=r.unsigned;
     }
   }
-  const rows=Object.values(byCode).map(r=>({...r,
-    rate:(r.signed+r.unsigned)?Math.round(r.signed*10000/(r.signed+r.unsigned))/100:0}));
-  rows.sort((a,b)=>a.rate-b.rate||b.unsigned-a.unsigned);
+  const rows=sortRows(Object.values(byCode).map(r=>({...r,
+    rate:(r.signed+r.unsigned)?Math.round(r.signed*10000/(r.signed+r.unsigned))/100:0})));
   const ts=rows.reduce((n,r)=>n+r.signed,0),tu=rows.reduce((n,r)=>n+r.unsigned,0);
   return{rows,missing,fetched_at:fetched,date_from:from,date_to:to,
     total_signed:ts,total_unsigned:tu,
@@ -123,7 +150,7 @@ function renderSnap(s,notes){
   let h=(notes||'')+'<div class="total"><div class="rate">'+s.total_rate.toFixed(2)+'%</div>'+
     '<div class="nums">签收 '+s.total_signed.toLocaleString()+' 票 · 未签 '+s.total_unsigned.toLocaleString()+' 票</div>'+
     '<div class="bar"><i style="width:'+Math.min(100,s.total_rate)+'%"></i></div></div>';
-  for(const r of s.rows){
+  for(const r of sortRows(s.rows)){
     const cls=r.rate>=100?'done':r.rate<50?'low':r.rate<85?'mid':'';
     h+='<div class="card '+cls+'"><div class="row"><span class="code">'+(r.driver_code||'未分配')+'</span>'+
       '<span class="pct">'+r.rate.toFixed(2)+'%</span></div>'+
