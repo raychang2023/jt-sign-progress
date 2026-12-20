@@ -237,6 +237,7 @@ async function unlock(pw,remember){
   }
   $('remember').checked=!!remember;
   $('gate').hidden=true;$('app').hidden=false;
+  try{const sv=sessionStorage.getItem('jt-view');if(sv&&sv!=='sign'&&typeof setView==='function')setView(sv);}catch(e){}
   initPicker();render();
 }
 function logout(){
@@ -404,7 +405,7 @@ setInterval(async()=>{
 /* ---- views + assign ---- */
 let view='sign', obSel=new Set(), segDate='t1', pendingReq=null;
 function setView(v){
-  view=v;
+  view=v;try{sessionStorage.setItem('jt-view',v);}catch(e){}
   $('view-sign').hidden=v!=='sign';
   $('view-assign').hidden=v!=='assign';
   $('view-records').hidden=v!=='records';
