@@ -328,10 +328,10 @@ async function decrypt(pw,enc){
 function normalize(d){
   // v3 {default, ranges, days}; v2 {default, days}; legacy {today, yesterday, last3days}
   if(d&&(d.default!==undefined||d.days||d.ranges))
-    return{default:d.default||null,days:d.days||{},ranges:d.ranges||{},outbound:d.outbound||null,drivers:d.drivers||[],assign:d.assign||null,driver_areas:d.driver_areas||{}};
+    return{default:d.default||null,days:d.days||{},ranges:d.ranges||{},outbound:d.outbound||null,drivers:d.drivers||[],assign:d.assign||null,driver_areas:d.driver_areas||{},unassigned_areas:d.unassigned_areas||{}};
   const days={};
   for(const k of['today','yesterday'])if(d&&d[k])days[d[k].date_from]=d[k];
-  return{default:(d&&d.last3days)||null,days,ranges:{},outbound:null,drivers:[],assign:null,driver_areas:{}};
+  return{default:(d&&d.last3days)||null,days,ranges:{},outbound:null,drivers:[],assign:null,driver_areas:{},unassigned_areas:{}};
 }
 async function unlock(pw,remember){
   const enc=await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
@@ -419,16 +419,40 @@ function aggregateDays(days,from,to){
 let signSort='code',signFilter='all',signRegion='all',lastSnap=null,lastNotes='';
 // REGION-BEGIN
 // 101-119 及 132/134/135 属 City，其余属北区。司机有多个区域时
-// 以区域码列表第一位（未签票数最多）归类；无区域/未分配计入北区，
-// 使北区 + City 与整体总数严格一致。
+// 以区域码列表第一位（未签票数最多）归类。未分配行按明细接口的
+// 未分配三段码计数比例拆到两区（Chang 2026-12-21：未分配能知道
+// 是哪个区），最大余数法保证拆分后与未分配行总数严格一致；
+// 无明细数据时才退回全计北区。无区域司机计入北区。
+function areaRegion(code){
+  const n=parseInt(code,10);
+  return (n>=101&&n<=119)||n===132||n===134||n===135?'city':'north';
+}
 function driverRegion(r){
   const areas=(DATA&&DATA.driver_areas||{})[String(r.driver_code||'').toLowerCase()]||[];
-  const n=parseInt(areas[0],10);
-  return (n>=101&&n<=119)||n===132||n===134||n===135?'city':'north';
+  return areaRegion(areas[0]);
+}
+function splitUnassigned(n){
+  const counts={north:0,city:0};
+  for(const [code,c] of Object.entries((DATA&&DATA.unassigned_areas)||{}))
+    counts[areaRegion(code)]+=Number(c)||0;
+  const tot=counts.north+counts.city;
+  if(!tot||!n)return{north:n||0,city:0};
+  const exact={north:n*counts.north/tot,city:n*counts.city/tot};
+  const out={north:Math.floor(exact.north),city:Math.floor(exact.city)};
+  let rest=n-out.north-out.city;
+  const order=['north','city'].sort((a,b)=>(exact[b]-out[b])-(exact[a]-out[a]));
+  for(const k of order){if(rest<=0)break;out[k]++;rest--;}
+  return out;
 }
 function regionTotals(s){
   const out={north:{signed:0,unsigned:0},city:{signed:0,unsigned:0}};
   for(const r of s.rows){
+    if(!r.driver_code){
+      const ss=splitUnassigned(r.signed||0),su=splitUnassigned(r.unsigned||0);
+      out.north.signed+=ss.north;out.city.signed+=ss.city;
+      out.north.unsigned+=su.north;out.city.unsigned+=su.city;
+      continue;
+    }
     const t=out[driverRegion(r)];
     t.signed+=r.signed||0;t.unsigned+=r.unsigned||0;
   }
