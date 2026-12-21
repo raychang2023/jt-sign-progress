@@ -557,7 +557,8 @@ function batchTotals(track,baselines,nowMs){
   }
   const e=track[date];
   const out={waiting:false,date,estimated:!!e.estimated,
-    allocated_at:e.allocated_at||null,overall:e.overall};
+    allocated_at:e.allocated_at||null,overall:e.overall,
+    driver_rows:e.driver_rows||null};
   for(const k of['north','city'])out[k]={...e[k]};
   return out;
 }
@@ -612,7 +613,11 @@ function renderSnap(s,notes,useBatch){
   // only (Chang 2026-12-22), not the 3-day default rows which mix
   // in the old batch. Use the batch snapshot only when its date
   // matches the batch and its total is close to the frozen base.
-  if(batch&&!batch.waiting&&DATA.batch_sign&&DATA.batch_sign.rows&&
+  if(batch&&!batch.waiting&&batch.driver_rows&&batch.driver_rows.length){
+    const bt=batch.driver_rows.reduce((n,r)=>n+r.signed+r.unsigned,0);
+    if(Math.abs(bt-batch.overall.total)<=Math.max(60,0.05*batch.overall.total))
+      rows=sortRows(batch.driver_rows);
+  }else if(batch&&!batch.waiting&&DATA.batch_sign&&DATA.batch_sign.rows&&
      DATA.batch_sign.date_from===batch.date&&DATA.batch_sign.date_to===batch.date){
     const bt=(DATA.batch_sign.total_signed||0)+(DATA.batch_sign.total_unsigned||0);
     if(Math.abs(bt-batch.overall.total)<=Math.max(60,0.05*batch.overall.total))
