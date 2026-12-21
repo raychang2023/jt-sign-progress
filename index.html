@@ -174,8 +174,8 @@ main{flex:1;min-width:0;max-width:640px;margin:0 auto;width:100%;padding:20px 16
 .seg-date{display:flex;gap:8px;margin-bottom:10px}
 .seg-date button{flex:1;padding:11px 0;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:11px;font-size:14px;cursor:pointer}
 .seg-date button.on{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:600}
-#ob-total{position:sticky;top:8px;z-index:10;background:#0b3d2a;color:#fff;border-radius:12px;padding:12px 16px;font-size:16px;font-weight:700;margin-bottom:12px;box-shadow:0 8px 20px rgba(11,61,42,.25);line-height:1.5}
-#ob-total .ob-sel{display:block;font-size:14px;font-weight:600;opacity:.92}
+#ob-total{position:sticky;top:8px;z-index:10;background:#0b3d2a;color:#fff;border-radius:12px;padding:12px 16px;font-size:16px;font-weight:700;margin-bottom:12px;box-shadow:0 8px 20px rgba(11,61,42,.25);line-height:1.5;text-align:right}
+#ob-total .ob-sel{display:block;font-size:14px;font-weight:600;opacity:.92;text-align:right}
 #assign-submit{width:100%;padding:14px;border:0;border-radius:12px;background:var(--green);color:#fff;font-size:16px;font-weight:700;cursor:pointer}
 #assign-submit:disabled{background:#9db8ab;cursor:not-allowed}
 .rec{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 15px;margin-bottom:10px;box-shadow:var(--shadow)}
@@ -832,8 +832,10 @@ function renderAssignBar(){
     if(!obRows.length){tot.hidden=true;tot.innerHTML='';}
     else{
       const allPending=obRows.reduce((a,r)=>a+(r.pending||0),0);
+      const allAssigned=obRows.reduce((a,r)=>a+(r.assigned||0),0);
+      const allTotal=allPending+allAssigned;
       tot.hidden=false;
-      tot.textContent=allPending.toLocaleString();
+      tot.innerHTML=allTotal.toLocaleString()+(allAssigned?'<span class="ob-sel">已分配 '+allAssigned.toLocaleString()+' · 未分配 '+allPending.toLocaleString()+'</span>':'');
     }
   }
 }
