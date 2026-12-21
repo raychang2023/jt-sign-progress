@@ -77,7 +77,7 @@ h1{font-size:20px;letter-spacing:.04em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:15px 17px;margin-bottom:11px;box-shadow:var(--shadow)}
 .card .row{display:flex;justify-content:space-between;align-items:baseline}
 .card .code{font-size:19px;font-weight:700}
-.card .area{font-size:14px;font-weight:600;color:var(--green);margin-left:8px}
+.card .area{font-size:19px;font-weight:700;color:var(--green)}
 .card .pct{font-size:19px;font-weight:700}
 .card .nums{color:var(--mut);font-size:14px;margin:5px 0 10px}.card .nums .rem{color:#e8890c;font-weight:600}
 .low .pct{color:#d92d20}.low .bar i{background:#d8d8d8}
@@ -432,7 +432,7 @@ function renderSnap(s,notes){
   dl.innerHTML=rows.length?rows.map(r=>{
     const cls=r.rate>=100?'done':r.rate<50?'low':'';
     const areas=(DATA.driver_areas||{})[String(r.driver_code||'').toLowerCase()]||[];
-    const areaHtml=areas.length?'<span class="area">区域 '+areas.map(esc).join('、')+'</span>':'';
+    const areaHtml=areas.length?'<span class="area">-'+areas.map(esc).join('/')+'</span>':'';
     return '<div class="card '+cls+'"><div class="row"><span><span class="code">'+(r.driver_code||'未分配')+'</span>'+areaHtml+'</span>'+
       '<span class="pct">'+r.rate.toFixed(2)+'%</span></div>'+
       '<div class="nums">总计 '+(r.signed+r.unsigned)+' &nbsp;|&nbsp; 已签 '+r.signed+' &nbsp;|&nbsp; <span class="rem">剩余 '+r.unsigned+'</span></div>'+
