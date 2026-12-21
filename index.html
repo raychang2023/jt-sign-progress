@@ -833,7 +833,7 @@ function renderAssignBar(){
     else{
       const allPending=obRows.reduce((a,r)=>a+(r.pending||0),0);
       tot.hidden=false;
-      tot.textContent='待分配总数 '+allPending.toLocaleString()+' 票';
+      tot.textContent=allPending.toLocaleString();
     }
   }
 }
