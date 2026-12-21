@@ -71,6 +71,23 @@ h1{font-size:20px;letter-spacing:.04em}
 .region-card .r-bar i{display:block;height:100%;background:#43d99a;border-radius:4px}
 .region-card .r-nums{display:block;font-size:15px;line-height:1.65;white-space:nowrap}
 .region-card .r-rem{color:#ffb340;font-weight:600}
+.region-card .r-status{display:block;font-size:13px;margin-top:6px;color:rgba(255,255,255,.85);white-space:nowrap}
+.region-card .r-status.ok{color:#43d99a;font-weight:700}
+.region-card .r-status.bad{color:#ff7a6b;font-weight:700}
+.rep-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 17px;margin-bottom:12px;box-shadow:var(--shadow)}
+.rep-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:12px}
+.rep-head b{font-size:17px}
+.rep-head span{font-size:12.5px;color:var(--mut);white-space:nowrap}
+.rep-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.rep-grid div{background:var(--bg);border-radius:11px;padding:10px 12px}
+.rep-grid span{display:block;font-size:12.5px;color:var(--mut)}
+.rep-grid b{font-size:20px}
+.rep-rates{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.rep-rates div{border-top:1px solid var(--line);padding-top:10px}
+.rep-rates span{display:block;font-size:12.5px;color:var(--mut)}
+.rep-rates b{font-size:22px;color:var(--green-d)}
+.rep-rates small{display:block;font-size:12px;color:var(--mut);margin-top:2px}
+.region-note{margin-top:12px;font-size:12.5px;color:rgba(255,255,255,.72);line-height:1.5}
 @media(max-width:430px){.region-grid{gap:10px}.region-card{padding:15px 13px;border-radius:16px}.region-card .r-head{font-size:15px}.region-card .r-rate{font-size:29px}.region-card .r-nums{font-size:13px}}
 .range-row{display:flex;gap:10px;margin-bottom:14px}
 .range-box{flex:1;display:flex;align-items:center;gap:9px;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:13px 14px;font-size:16px;color:var(--ink);cursor:pointer;text-align:left}
@@ -220,6 +237,7 @@ h2.sec{font-size:16px;margin:22px 0 10px}
     <button data-view="assign"><b>⇪</b>分配司机</button>
     <button data-view="records"><b>☰</b>分配记录</button>
     <button data-view="create"><b>＋</b>新建司机</button>
+    <button data-view="report"><b>▦</b>日报</button>
   </nav>
   <div class="sp"></div>
   <div class="side-foot">JaneSpace · QLDBNE01</div>
@@ -301,12 +319,17 @@ h2.sec{font-size:16px;margin:22px 0 10px}
     <div class="sub" id="create-records-count"></div>
     <div id="create-records"><div class="rec"><div class="meta">正在加载…</div></div></div>
   </section>
+  <section id="view-report" hidden>
+    <div class="sub">每晚 23:59 定版；出仓数是昨天的批次，不含今天新货。白天显示进行中版。</div>
+    <div id="daily-reports"></div>
+  </section>
  </main>
  <nav id="bottomnav">
    <button data-view="sign" class="on"><b>◈</b>签收进度</button>
    <button data-view="assign"><b>⇪</b>分配司机</button>
    <button data-view="records"><b>☰</b>分配记录</button>
    <button data-view="create"><b>＋</b>新建司机</button>
+   <button data-view="report"><b>▦</b>日报</button>
  </nav>
 </div>
 <div id="modal" hidden><div class="sheet">
@@ -328,7 +351,7 @@ async function decrypt(pw,enc){
 function normalize(d){
   // v3 {default, ranges, days}; v2 {default, days}; legacy {today, yesterday, last3days}
   if(d&&(d.default!==undefined||d.days||d.ranges))
-    return{default:d.default||null,days:d.days||{},ranges:d.ranges||{},outbound:d.outbound||null,drivers:d.drivers||[],assign:d.assign||null,driver_areas:d.driver_areas||{},unassigned_areas:d.unassigned_areas||{}};
+    return{default:d.default||null,days:d.days||{},ranges:d.ranges||{},outbound:d.outbound||null,drivers:d.drivers||[],assign:d.assign||null,driver_areas:d.driver_areas||{},unassigned_areas:d.unassigned_areas||{},batch_baselines:d.batch_baselines||{},batch_remaining:d.batch_remaining||{},daily_reports:d.daily_reports||[],batch_track:d.batch_track||{}};
   const days={};
   for(const k of['today','yesterday'])if(d&&d[k])days[d[k].date_from]=d[k];
   return{default:(d&&d.last3days)||null,days,ranges:{},outbound:null,drivers:[],assign:null,driver_areas:{},unassigned_areas:{}};
@@ -416,7 +439,7 @@ function aggregateDays(days,from,to){
     total_rate:(ts+tu)?Math.round(ts*10000/(ts+tu))/100:0};
 }
 // AGGREGATE-END
-let signSort='code',signFilter='all',signRegion='all',lastSnap=null,lastNotes='';
+let signSort='code',signFilter='all',signRegion='all',lastSnap=null,lastNotes='',lastUseBatch=true;
 // REGION-BEGIN
 // 101-119 及 132/134/135 属 City，其余属北区。司机有多个区域时
 // 以区域码列表第一位（未签票数最多）归类。未分配行按明细接口的
@@ -466,36 +489,99 @@ function regionTotals(s){
   return out;
 }
 // REGION-END
-function regionCard(key,label,t){
-  return '<button type="button" class="region-card'+(signRegion===key?' on':'')+'" data-region="'+key+'" aria-pressed="'+(signRegion===key)+'">'+
-    '<span class="r-head"><span>'+label+'签收率</span><span>›</span></span>'+
+
+// BATCH-BEGIN
+// 批次完成率 (Chang 2026-12-21): 默认显示今天完成情况, 即昨天
+// 出仓那批 (2300 多), 总数以昨天出仓为基础, 不含今天新货。
+// 基线在下午分配时冻结运单集合 (含昨天未分配结转), 北区 24h
+// 达 90% 达标, City 48h 内完成; 剩余 = 基线运单仍未签的票数。
+function batchTotals(track,baselines,nowMs){
+  const today=new Date(nowMs+10*3600*1000).toISOString().slice(0,10);
+  const yday=new Date(nowMs+10*3600*1000-86400000).toISOString().slice(0,10);
+  const dates=Object.keys(track||{}).sort();
+  let date=track&&track[yday]?yday:null;
+  if(!date){const past=dates.filter(d=>d<today);if(past.length)date=past[past.length-1];}
+  if(!date){
+    const bd=Object.keys(baselines||{}).sort();
+    if(!bd.length)return null;
+    const d=bd[bd.length-1],b=baselines[d];
+    return{waiting:true,date:d,north:{total:b.north.total,pending:b.north.pending},
+      city:{total:b.city.total,pending:b.city.pending}};
+  }
+  const e=track[date];
+  const allocMs=e.allocated_at?new Date(e.allocated_at).getTime()
+    :new Date(date+'T16:00:00+10:00').getTime();
+  const out={waiting:false,date,estimated:!!e.estimated,
+    allocated_at:e.allocated_at||null,overall:e.overall};
+  for(const k of['north','city']){
+    const t=e[k],hours=k==='north'?24:48;
+    const deadline=allocMs+hours*3600*1000;
+    let status,cls='';
+    if(k==='north'){
+      if(t.rate>=90){status='已达标 · 目标 24h ≥90%';cls='ok';}
+      else if(nowMs>deadline){status='未达标 · 目标 24h ≥90%';cls='bad';}
+      else status='进行中 · 目标 24h ≥90%';
+    }else{
+      if(t.total&&t.left===0){status='已完成 · 目标 48h 内完成';cls='ok';}
+      else if(nowMs>deadline){status='超时未完成 · 目标 48h 内完成';cls='bad';}
+      else status='进行中 · 目标 48h 内完成';
+    }
+    out[k]={...t,deadline,status,cls};
+  }
+  return out;
+}
+// BATCH-END
+function fmtDeadline(ms){
+  const d=new Date(ms+10*3600*1000),p=n=>String(n).padStart(2,'0');
+  return (d.getUTCMonth()+1)+'月'+d.getUTCDate()+'日 '+p(d.getUTCHours())+':'+p(d.getUTCMinutes());
+}
+function regionCard(key,label,batch){
+  const head='<span class="r-head"><span>'+label+'完成率</span><span>›</span></span>';
+  const open='<button type="button" class="region-card'+(signRegion===key?' on':'')+'" data-region="'+key+'" aria-pressed="'+(signRegion===key)+'">';
+  if(!batch||batch.waiting){
+    const t=batch?batch[key]:{total:0,pending:0};
+    return open+head+'<span class="r-rate">—</span>'+
+      '<span class="r-bar"><i style="width:0%"></i></span>'+
+      '<span class="r-nums">今日可分配 '+t.total.toLocaleString()+' · 待分配 '+t.pending.toLocaleString()+
+      '<br><span class="r-rem">下午分配后记为基线</span></span></button>';
+  }
+  const t=batch[key];
+  return open+head+
     '<span class="r-rate">'+t.rate.toFixed(2)+'%</span>'+
     '<span class="r-bar"><i style="width:'+Math.min(100,Math.max(0,t.rate))+'%"></i></span>'+
-    '<span class="r-nums">已签 '+t.signed.toLocaleString()+' · 总计 '+t.total.toLocaleString()+'<br><span class="r-rem">剩余 '+t.unsigned.toLocaleString()+'</span></span></button>';
+    '<span class="r-nums">已完成 '+t.done.toLocaleString()+' · 基线 '+t.total.toLocaleString()+
+    '<br><span class="r-rem">剩余 '+t.left.toLocaleString()+'</span></span>'+
+    '<span class="r-status '+t.cls+'">'+t.status+'<br>截止 '+fmtDeadline(t.deadline)+'</span></button>';
 }
 function fmtRange(a,b){
   const f=d=>{const p=d.split('-');return parseInt(p[1],10)+'月'+parseInt(p[2],10)+'日';};
   return a===b?f(a):f(a)+' 至 '+f(b);
 }
-function renderSnap(s,notes){
-  lastSnap=s;lastNotes=notes||'';
+function renderSnap(s,notes,useBatch){
+  lastSnap=s;lastNotes=notes||'';lastUseBatch=useBatch!==false;
   const c=$('content'),dl=$('driver-list');
   if(!s||!s.rows||!s.rows.length){
     c.innerHTML=(notes||'')+'<div class="empty">该时间段暂无数据</div>';dl.innerHTML='';return;
   }
   $('updated').textContent=fmtTime(s.fetched_at||new Date().toISOString())+' 更新（布里斯班）';
   $('stale').hidden=!s.fetched_at||(Date.now()-new Date(s.fetched_at))<30*60*1000;
-  const rate=Math.min(100,Math.max(0,s.total_rate)),regions=regionTotals(s);
-  c.innerHTML=(notes||'')+'<div class="total"><div class="lab">整体签收率</div>'+
-    '<div class="rate">'+s.total_rate.toFixed(2)+'%</div>'+
+  const batch=lastUseBatch?batchTotals(DATA.batch_track,DATA.batch_baselines,Date.now()):null;
+  const ov=batch&&!batch.waiting?batch.overall
+    :{total:s.total_signed+s.total_unsigned,done:s.total_signed,left:s.total_unsigned,rate:s.total_rate};
+  const rate=Math.min(100,Math.max(0,ov.rate));
+  const batchNote=batch&&!batch.waiting
+    ?'<div class="region-note">今天完成情况：按 '+fmtRange(batch.date,batch.date)+' 出仓基线算'+(batch.estimated?'（基线重构估算）':'')+'，不含今天新货；点卡片筛选司机。</div>'
+    :'<div class="region-note">北区 24h 达 90% 达标、City 48h 内完成；基线在下午分配时记录，新货不计。</div>';
+  c.innerHTML=(notes||'')+'<div class="total"><div class="lab">整体完成率'+(batch&&!batch.waiting?' · '+fmtRange(batch.date,batch.date)+'出仓':'')+'</div>'+
+    '<div class="rate">'+ov.rate.toFixed(2)+'%</div>'+
     '<div class="overall-bar"><i style="width:'+rate+'%"></i></div>'+
-    '<div class="cols"><div class="col"><span>总包裹</span><b>'+(s.total_signed+s.total_unsigned).toLocaleString()+'</b></div>'+
-    '<div class="col"><span class="g">已签收</span><b class="g">'+s.total_signed.toLocaleString()+'</b></div>'+
-    '<div class="col"><span class="o">未签收</span><b class="o">'+s.total_unsigned.toLocaleString()+'</b></div></div>'+
-    '<div class="region-grid">'+regionCard('north','北区',regions.north)+regionCard('city','City',regions.city)+'</div></div>';
+    '<div class="cols"><div class="col"><span>总包裹</span><b>'+ov.total.toLocaleString()+'</b></div>'+
+    '<div class="col"><span class="g">已签收</span><b class="g">'+ov.done.toLocaleString()+'</b></div>'+
+    '<div class="col"><span class="o">未签收</span><b class="o">'+ov.left.toLocaleString()+'</b></div></div>'+
+    '<div class="region-grid">'+regionCard('north','北区',batch)+regionCard('city','City',batch)+'</div>'+batchNote+'</div>';
   c.querySelectorAll('[data-region]').forEach(b=>b.onclick=()=>{
     signRegion=signRegion===b.dataset.region?'all':b.dataset.region;
-    renderSnap(lastSnap,lastNotes);
+    renderSnap(lastSnap,lastNotes,lastUseBatch);
   });
   let rows=sortRows(s.rows);
   if(signRegion!=='all')rows=rows.filter(r=>driverRegion(r)===signRegion);
@@ -531,7 +617,7 @@ function queryCustom(){
   // exact range has been fetched.
   const exact=DATA.ranges[from+'_'+to];
   if(exact){
-    renderSnap(exact,'<div class="sub">与后台同区间查询一致，更新时间见上方。</div>');
+    renderSnap(exact,'<div class="sub">与后台同区间查询一致，更新时间见上方。</div>',false);
     return;
   }
   if(exact===null){
@@ -542,7 +628,7 @@ function queryCustom(){
   let notes=s.missing.length?
     '<div class="note">'+s.missing.join('、')+' 无数据（未抓取或当日无派送），汇总不含该日。</div>':'';
   notes+='<div class="sub">该区间精确数据抓取中，暂为逐日汇总，未分配未签数与后台区间查询可能略有差异。</div>';
-  renderSnap(s,notes);
+  renderSnap(s,notes,false);
 }
 function initPicker(){
   const dates=Object.keys(DATA.days).sort();
@@ -585,7 +671,7 @@ setInterval(async()=>{
   try{
     const enc=await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
     DATA=normalize(await decrypt(CURPW,enc));
-    render();if(view==='assign')renderAssign();if(view==='records')renderRecords();
+    render();if(view==='assign')renderAssign();if(view==='records')renderRecords();if(view==='report')renderReports();
   }catch(e){/* keep showing last good data */}
 },60000);
 
@@ -600,16 +686,36 @@ function loadPendingAssign(){
   try{const a=JSON.parse(localStorage.getItem('jt-assign-pending-v2')||'[]');return Array.isArray(a)?a.filter(r=>r&&r.id&&r.created_at):[];}catch(e){return[];}
 }
 function savePendingAssign(a){try{localStorage.setItem('jt-assign-pending-v2',JSON.stringify(a.slice(-20)));}catch(e){}}
+
+function renderReports(){
+  const list=(DATA&&DATA.daily_reports)||[];
+  const el=$('daily-reports');if(!el)return;
+  if(!list.length){el.innerHTML='<div class="empty">暂无日报，今晚 23:59 记录第一份。</div>';return;}
+  const rateBox=(label,t)=>'<div><span>'+label+'完成率</span><b>'+t.rate.toFixed(2)+'%</b>'+
+    '<small>已完成 '+t.done.toLocaleString()+' / '+t.total.toLocaleString()+' · 剩余 '+t.left.toLocaleString()+'</small></div>';
+  el.innerHTML=list.map(r=>{
+    const d=r.batch_date.split('-');
+    return '<div class="rep-card"><div class="rep-head"><b>'+parseInt(d[1],10)+'月'+parseInt(d[2],10)+'日出仓</b>'+
+      '<span>'+(r.final?'23:59 定版':'进行中')+' · '+fmtTime(r.recorded_at)+'</span></div>'+
+      '<div class="rep-grid">'+
+      '<div><span>出仓</span><b>'+r.outbound.toLocaleString()+'</b></div>'+
+      '<div><span>已分配</span><b>'+r.assigned.toLocaleString()+'</b></div>'+
+      '<div><span>未分配</span><b>'+r.unassigned.toLocaleString()+'</b></div></div>'+
+      '<div class="rep-rates">'+rateBox('整体',r.overall)+rateBox('北区',r.north)+rateBox('City',r.city)+'</div></div>';
+  }).join('');
+}
 function setView(v){
   view=v;try{sessionStorage.setItem('jt-view',v);}catch(e){}
   $('view-sign').hidden=v!=='sign';
   $('view-assign').hidden=v!=='assign';
   $('view-records').hidden=v!=='records';
   $('view-create').hidden=v!=='create';
-  $('view-title').textContent=v==='sign'?'签收进度':v==='assign'?'分配司机':v==='create'?'新建司机':'分配记录';
+  $('view-report').hidden=v!=='report';
+  $('view-title').textContent=v==='sign'?'签收进度':v==='assign'?'分配司机':v==='create'?'新建司机':v==='report'?'日报':'分配记录';
   document.querySelectorAll('#side nav button,#bottomnav button').forEach(b=>b.classList.toggle('on',b.dataset.view===v));
   if(v==='assign')renderAssign();
   if(v==='records')renderRecords();
+  if(v==='report')renderReports();
   if(v==='create'){renderCreatePreview();if(typeof loadCreateRecords==='function')loadCreateRecords();}
 }
 document.querySelectorAll('#side nav button,#bottomnav button').forEach(b=>b.onclick=()=>setView(b.dataset.view));
@@ -782,7 +888,7 @@ function startFastPoll(reqId){
     try{
       const enc=await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
       DATA=normalize(await decrypt(CURPW,enc));
-      render();if(view==='assign')renderAssign();if(view==='records')renderRecords();
+      render();if(view==='assign')renderAssign();if(view==='records')renderRecords();if(view==='report')renderReports();
       const rec=((DATA.assign&&DATA.assign.records)||[]).find(r=>r.id===reqId);
       if(rec)savePendingAssign(loadPendingAssign().filter(r=>r.id!==reqId));
       if(rec&&['done','failed','expired'].includes(rec.status)){
