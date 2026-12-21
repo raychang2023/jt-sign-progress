@@ -53,12 +53,25 @@ h1{font-size:20px;letter-spacing:.04em}
 .total .ring{margin-left:auto;flex:none;position:relative;width:112px;height:112px}
 .total .ring svg{transform:rotate(-90deg)}
 .total .ring b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:17px}
-.total .cols{display:flex;border-top:1px solid rgba(255,255,255,.22);margin-top:16px;padding-top:14px}
-.total .col{flex:1;text-align:center}
-.total .col+.col{border-left:1px solid rgba(255,255,255,.22)}
+.total .cols{display:flex;margin-top:2px}
+.total .col{flex:1;text-align:left}
+.total .col+.col{border-left:0}
 .total .col span{display:block;font-size:14px;opacity:.9}
 .total .col b{font-size:29px;font-weight:800}
 .total .col .g{color:#7fe3b2}.total .col .o{color:#ffb340}
+.total .overall-bar{height:10px;background:rgba(255,255,255,.22);border-radius:5px;overflow:hidden;margin:8px 0 18px}
+.total .overall-bar i{display:block;height:100%;background:#43d99a;border-radius:5px}
+.region-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;border-top:1px solid rgba(255,255,255,.22);margin-top:18px;padding-top:18px}
+.region-card{appearance:none;border:1px solid transparent;background:rgba(255,255,255,.09);border-radius:18px;padding:18px;color:#fff;text-align:left;font:inherit;cursor:pointer;min-width:0}
+.region-card.on{border-color:#43d99a;background:rgba(67,217,154,.16)}
+.region-card .r-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:17px;font-weight:600;white-space:nowrap}
+.region-card .r-head span:last-child{font-size:24px;line-height:1;opacity:.85}
+.region-card .r-rate{display:block;font-size:34px;font-weight:800;color:#7fe3b2;line-height:1.25;margin:12px 0 10px;letter-spacing:-.02em;white-space:nowrap}
+.region-card .r-bar{display:block;height:7px;background:rgba(255,255,255,.22);border-radius:4px;overflow:hidden;margin-bottom:14px}
+.region-card .r-bar i{display:block;height:100%;background:#43d99a;border-radius:4px}
+.region-card .r-nums{display:block;font-size:15px;line-height:1.65;white-space:nowrap}
+.region-card .r-rem{color:#ffb340;font-weight:600}
+@media(max-width:430px){.region-grid{gap:10px}.region-card{padding:15px 13px;border-radius:16px}.region-card .r-head{font-size:15px}.region-card .r-rate{font-size:29px}.region-card .r-nums{font-size:13px}}
 .range-row{display:flex;gap:10px;margin-bottom:14px}
 .range-box{flex:1;display:flex;align-items:center;gap:9px;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:13px 14px;font-size:16px;color:var(--ink);cursor:pointer;text-align:left}
 .range-box .cal{color:var(--green);font-size:18px}
@@ -403,7 +416,39 @@ function aggregateDays(days,from,to){
     total_rate:(ts+tu)?Math.round(ts*10000/(ts+tu))/100:0};
 }
 // AGGREGATE-END
-let signSort='code',signFilter='all',lastSnap=null,lastNotes='';
+let signSort='code',signFilter='all',signRegion='all',lastSnap=null,lastNotes='';
+// REGION-BEGIN
+// 101-119 属 City，其余属北区。司机有多个区域时以区域码列表
+// 第一位（未签票数最多）归类；无区域/未分配计入北区，
+// 使北区 + City 与整体总数严格一致。
+function driverRegion(r){
+  const areas=(DATA&&DATA.driver_areas||{})[String(r.driver_code||'').toLowerCase()]||[];
+  const n=parseInt(areas[0],10);
+  return n>=101&&n<=119?'city':'north';
+}
+function regionTotals(s){
+  const out={north:{signed:0,unsigned:0},city:{signed:0,unsigned:0}};
+  for(const r of s.rows){
+    const t=out[driverRegion(r)];
+    t.signed+=r.signed||0;t.unsigned+=r.unsigned||0;
+  }
+  // 后台合计与逐行合计偶有小差异时归入北区，保证两区合计=整体。
+  out.north.signed+=(s.total_signed||0)-out.north.signed-out.city.signed;
+  out.north.unsigned+=(s.total_unsigned||0)-out.north.unsigned-out.city.unsigned;
+  for(const k of['north','city']){
+    const t=out[k];t.total=t.signed+t.unsigned;
+    t.rate=t.total?Math.round(t.signed*10000/t.total)/100:0;
+  }
+  return out;
+}
+// REGION-END
+function regionCard(key,label,t){
+  return '<button type="button" class="region-card'+(signRegion===key?' on':'')+'" data-region="'+key+'" aria-pressed="'+(signRegion===key)+'">'+
+    '<span class="r-head"><span>'+label+'签收率</span><span>›</span></span>'+
+    '<span class="r-rate">'+t.rate.toFixed(2)+'%</span>'+
+    '<span class="r-bar"><i style="width:'+Math.min(100,Math.max(0,t.rate))+'%"></i></span>'+
+    '<span class="r-nums">已签 '+t.signed.toLocaleString()+' · 总计 '+t.total.toLocaleString()+'<br><span class="r-rem">剩余 '+t.unsigned.toLocaleString()+'</span></span></button>';
+}
 function fmtRange(a,b){
   const f=d=>{const p=d.split('-');return parseInt(p[1],10)+'月'+parseInt(p[2],10)+'日';};
   return a===b?f(a):f(a)+' 至 '+f(b);
@@ -416,16 +461,20 @@ function renderSnap(s,notes){
   }
   $('updated').textContent=fmtTime(s.fetched_at||new Date().toISOString())+' 更新（布里斯班）';
   $('stale').hidden=!s.fetched_at||(Date.now()-new Date(s.fetched_at))<30*60*1000;
-  const rate=Math.min(100,s.total_rate),C=2*Math.PI*48;
-  c.innerHTML=(notes||'')+'<div class="total"><div class="top"><div><div class="lab">整体签收率</div>'+
-    '<div class="rate">'+s.total_rate.toFixed(2)+'%</div></div>'+
-    '<div class="ring"><svg width="112" height="112"><circle cx="56" cy="56" r="48" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="11"/>'+
-    '<circle cx="56" cy="56" r="48" fill="none" stroke="#1fd68a" stroke-width="11" stroke-linecap="round" stroke-dasharray="'+C+'" stroke-dashoffset="'+(C*(1-rate/100))+'"/></svg>'+
-    '<b>'+s.total_rate.toFixed(2)+'%</b></div></div>'+
+  const rate=Math.min(100,Math.max(0,s.total_rate)),regions=regionTotals(s);
+  c.innerHTML=(notes||'')+'<div class="total"><div class="lab">整体签收率</div>'+
+    '<div class="rate">'+s.total_rate.toFixed(2)+'%</div>'+
+    '<div class="overall-bar"><i style="width:'+rate+'%"></i></div>'+
     '<div class="cols"><div class="col"><span>总包裹</span><b>'+(s.total_signed+s.total_unsigned).toLocaleString()+'</b></div>'+
     '<div class="col"><span class="g">已签收</span><b class="g">'+s.total_signed.toLocaleString()+'</b></div>'+
-    '<div class="col"><span class="o">未签收</span><b class="o">'+s.total_unsigned.toLocaleString()+'</b></div></div></div>';
+    '<div class="col"><span class="o">未签收</span><b class="o">'+s.total_unsigned.toLocaleString()+'</b></div></div>'+
+    '<div class="region-grid">'+regionCard('north','北区',regions.north)+regionCard('city','City',regions.city)+'</div></div>';
+  c.querySelectorAll('[data-region]').forEach(b=>b.onclick=()=>{
+    signRegion=signRegion===b.dataset.region?'all':b.dataset.region;
+    renderSnap(lastSnap,lastNotes);
+  });
   let rows=sortRows(s.rows);
+  if(signRegion!=='all')rows=rows.filter(r=>driverRegion(r)===signRegion);
   if(signFilter==='todo')rows=rows.filter(r=>r.unsigned>0);
   if(signFilter==='done')rows=rows.filter(r=>r.unsigned===0);
   if(signSort==='rate')rows=[...rows].sort((a,b)=>b.rate-a.rate);
