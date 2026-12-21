@@ -151,6 +151,13 @@ main{flex:1;min-width:0;max-width:640px;margin:0 auto;width:100%;padding:20px 16
   .head .brand .logo{display:none}
 }
 /* ---- assign view ---- */
+main{overscroll-behavior-y:contain}
+#assign-pull{height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--green-d);font-size:14px;font-weight:700;transition:height .22s ease}
+#assign-pull.no-anim{transition:none}
+#assign-pull .pull-arrow{display:inline-block;font-size:17px;line-height:1;transition:transform .18s ease}
+#assign-pull.ready .pull-arrow{transform:rotate(180deg)}
+#assign-pull.loading .pull-arrow{animation:assign-pull-spin .8s linear infinite}
+@keyframes assign-pull-spin{to{transform:rotate(360deg)}}
 .ob-card{display:flex;align-items:center;gap:13px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 15px;margin-bottom:10px;box-shadow:var(--shadow);cursor:pointer}
 .ob-card.sel{border-color:var(--green);box-shadow:0 0 0 2px rgba(10,138,95,.18)}
 .ob-card input{width:21px;height:21px;accent-color:var(--green);flex:none;cursor:pointer}
@@ -264,6 +271,7 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <div id="driver-list"></div>
   </section>
   <section id="view-assign" hidden>
+    <div id="assign-pull" aria-live="polite"><span class="pull-arrow">↓</span><span id="assign-pull-text">下拉刷新</span></div>
     <div class="sub" id="ob-updated"></div>
     <div id="ob-total" hidden></div>
     <div id="ob-list"></div>
@@ -678,13 +686,15 @@ if(savedLocal){
 }
 // Auto-refresh: re-fetch encrypted data every 60s and re-render the
 // current tab, so an open page tracks syncs without manual reload.
+async function refreshLatestData(){
+  if(!CURPW||!DATA)return false;
+  const enc=await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
+  DATA=normalize(await decrypt(CURPW,enc));
+  render();if(view==='assign')renderAssign();if(view==='records')renderRecords();if(view==='report')renderReports();
+  return true;
+}
 setInterval(async()=>{
-  if(!CURPW||!DATA)return;
-  try{
-    const enc=await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
-    DATA=normalize(await decrypt(CURPW,enc));
-    render();if(view==='assign')renderAssign();if(view==='records')renderRecords();if(view==='report')renderReports();
-  }catch(e){/* keep showing last good data */}
+  try{await refreshLatestData();}catch(e){/* keep showing last good data */}
 },60000);
 
 /* ---- views + assign ---- */
@@ -846,6 +856,59 @@ $('seg-date').addEventListener('click',e=>{
   segDate=b.dataset.d;
   document.querySelectorAll('#seg-date button').forEach(x=>x.classList.toggle('on',x===b));
 });
+/* Pull-to-refresh on the assign view: main is the scroll container, so the
+   browser's native pull-to-refresh never fires here. Only arms at the very
+   top of the assign list; re-fetches the latest published data.json (the
+   Mac mini syncs it about every minute) and re-renders in place, keeping
+   the current selection. */
+(function(){
+  const main=document.querySelector('main'), bar=$('assign-pull'), txt=$('assign-pull-text');
+  if(!main||!bar||!txt)return;
+  const THRESHOLD=72;
+  let startX=0,startY=0,pullDy=0,tracking=false,refreshing=false,suppressClickUntil=0;
+  function setBar(h,text,cls,anim){
+    bar.classList.toggle('no-anim',!anim);
+    bar.classList.toggle('ready',cls==='ready');
+    bar.classList.toggle('loading',cls==='loading');
+    bar.style.height=h+'px';
+    if(text)txt.textContent=text;
+  }
+  function collapse(){setBar(0,'下拉刷新','',true);}
+  async function doRefresh(){
+    refreshing=true;
+    setBar(44,'刷新中…','loading',true);
+    let ok=false;
+    try{ok=await refreshLatestData();}catch(e){ok=false;}
+    setBar(44,ok?'已刷新':'刷新失败，稍后再试','',true);
+    setTimeout(()=>{collapse();refreshing=false;},750);
+  }
+  main.addEventListener('touchstart',e=>{
+    if(view!=='assign'||refreshing||e.touches.length!==1||main.scrollTop>0)return;
+    startX=e.touches[0].clientX;startY=e.touches[0].clientY;pullDy=0;tracking=true;
+  },{passive:true});
+  main.addEventListener('touchmove',e=>{
+    if(!tracking||view!=='assign')return;
+    const dx=e.touches[0].clientX-startX, dy=e.touches[0].clientY-startY;
+    if(dy<=0||Math.abs(dx)>dy){if(pullDy>0){pullDy=0;collapse();}return;}
+    if(main.scrollTop>0){tracking=false;pullDy=0;collapse();return;}
+    pullDy=dy;
+    if(dy>8)e.preventDefault();
+    setBar(Math.min(48,dy*0.55),dy>=THRESHOLD?'松开刷新':'下拉刷新',dy>=THRESHOLD?'ready':'',false);
+  },{passive:false});
+  function endPull(){
+    if(!tracking)return;
+    tracking=false;
+    if(pullDy>10)suppressClickUntil=Date.now()+400;
+    const go=pullDy>=THRESHOLD&&view==='assign'&&!refreshing;
+    pullDy=0;
+    if(go)doRefresh();else collapse();
+  }
+  main.addEventListener('touchend',endPull,{passive:true});
+  main.addEventListener('touchcancel',()=>{tracking=false;pullDy=0;if(!refreshing)collapse();},{passive:true});
+  document.addEventListener('click',e=>{
+    if(view==='assign'&&Date.now()<suppressClickUntil){e.preventDefault();e.stopPropagation();}
+  },true);
+})();
 function renderRecords(){
   const recs=(DATA.assign&&DATA.assign.records)||[];
   const serverIds=new Set(recs.map(r=>r.id));
