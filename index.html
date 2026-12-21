@@ -831,12 +831,9 @@ function renderAssignBar(){
     const obRows=(DATA.outbound&&DATA.outbound.rows)||[];
     if(!obRows.length){tot.hidden=true;tot.innerHTML='';}
     else{
-      const allTotal=obRows.reduce((a,r)=>a+(r.total||0),0);
       const allPending=obRows.reduce((a,r)=>a+(r.pending||0),0);
-      const allAssigned=obRows.reduce((a,r)=>a+(r.assigned||0),0);
       tot.hidden=false;
-      tot.innerHTML='总数 '+allTotal.toLocaleString()+' 票 · 待分配 '+allPending.toLocaleString()+' · 已分配 '+allAssigned.toLocaleString()+
-        (rows.length?'<span class="ob-sel">已选 '+rows.length+' 组 · 合计待分配 '+n.toLocaleString()+' 票'+(m?' · 已分配 '+m.toLocaleString()+' 票':'')+'</span>':'');
+      tot.textContent='待分配总数 '+allPending.toLocaleString()+' 票';
     }
   }
 }
