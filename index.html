@@ -559,7 +559,15 @@ function renderSnap(s,notes,useBatch){
     renderSnap(lastSnap,lastNotes,lastUseBatch);
   });
   let rows=sortRows(s.rows);
-  if(signRegion!=='all')rows=rows.filter(r=>driverRegion(r)===signRegion);
+  // Batch view: unassigned row must be yesterday batch pending only
+  // (~206), not the 3-day snapshot blank row (~900 incl. new goods).
+  if(batch&&!batch.waiting){
+    const pend=(signRegion==='all'?batch.overall:batch[signRegion]).pending_left||0;
+    rows=rows.map(r=>r.driver_code?r:{...r,signed:0,unsigned:pend,rate:0});
+    if(!rows.some(r=>!r.driver_code)&&pend>0)
+      rows.push({driver_code:'',signed:0,unsigned:pend,rate:0});
+  }
+  if(signRegion!=='all')rows=rows.filter(r=>!r.driver_code||driverRegion(r)===signRegion);
   if(signFilter==='todo')rows=rows.filter(r=>r.unsigned>0);
   if(signFilter==='done')rows=rows.filter(r=>r.unsigned===0);
   if(signSort==='rate')rows=[...rows].sort((a,b)=>b.rate-a.rate);
