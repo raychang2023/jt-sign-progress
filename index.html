@@ -418,13 +418,13 @@ function aggregateDays(days,from,to){
 // AGGREGATE-END
 let signSort='code',signFilter='all',signRegion='all',lastSnap=null,lastNotes='';
 // REGION-BEGIN
-// 101-119 属 City，其余属北区。司机有多个区域时以区域码列表
-// 第一位（未签票数最多）归类；无区域/未分配计入北区，
+// 101-119 及 132/134/135 属 City，其余属北区。司机有多个区域时
+// 以区域码列表第一位（未签票数最多）归类；无区域/未分配计入北区，
 // 使北区 + City 与整体总数严格一致。
 function driverRegion(r){
   const areas=(DATA&&DATA.driver_areas||{})[String(r.driver_code||'').toLowerCase()]||[];
   const n=parseInt(areas[0],10);
-  return n>=101&&n<=119?'city':'north';
+  return (n>=101&&n<=119)||n===132||n===134||n===135?'city':'north';
 }
 function regionTotals(s){
   const out={north:{signed:0,unsigned:0},city:{signed:0,unsigned:0}};
