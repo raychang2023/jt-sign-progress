@@ -370,7 +370,7 @@ async function decrypt(pw,enc){
 function normalize(d){
   // v3 {default, ranges, days}; v2 {default, days}; legacy {today, yesterday, last3days}
   if(d&&(d.default!==undefined||d.days||d.ranges))
-    return{default:d.default||null,days:d.days||{},ranges:d.ranges||{},outbound:d.outbound||null,drivers:d.drivers||[],assign:d.assign||null,driver_areas:d.driver_areas||{},driver_area_counts:d.driver_area_counts||{},unassigned_areas:d.unassigned_areas||{},batch_baselines:d.batch_baselines||{},batch_remaining:d.batch_remaining||{},daily_reports:d.daily_reports||[],batch_track:d.batch_track||{}};
+    return{default:d.default||null,days:d.days||{},ranges:d.ranges||{},outbound:d.outbound||null,drivers:d.drivers||[],assign:d.assign||null,driver_areas:d.driver_areas||{},driver_area_counts:d.driver_area_counts||{},unassigned_areas:d.unassigned_areas||{},batch_baselines:d.batch_baselines||{},batch_remaining:d.batch_remaining||{},daily_reports:d.daily_reports||[],batch_track:d.batch_track||{},batch_sign:d.batch_sign||null};
   const days={};
   for(const k of['today','yesterday'])if(d&&d[k])days[d[k].date_from]=d[k];
   return{default:(d&&d.last3days)||null,days,ranges:{},outbound:null,drivers:[],assign:null,driver_areas:{},driver_area_counts:{},unassigned_areas:{}};
@@ -608,6 +608,16 @@ function renderSnap(s,notes,useBatch){
     renderSnap(lastSnap,lastNotes,lastUseBatch);
   });
   let rows=sortRows(s.rows);
+  // Batch view driver detail must be yesterday's allocated batch
+  // only (Chang 2026-12-22), not the 3-day default rows which mix
+  // in the old batch. Use the batch snapshot only when its date
+  // matches the batch and its total is close to the frozen base.
+  if(batch&&!batch.waiting&&DATA.batch_sign&&DATA.batch_sign.rows&&
+     DATA.batch_sign.date_from===batch.date&&DATA.batch_sign.date_to===batch.date){
+    const bt=(DATA.batch_sign.total_signed||0)+(DATA.batch_sign.total_unsigned||0);
+    if(Math.abs(bt-batch.overall.total)<=Math.max(60,0.05*batch.overall.total))
+      rows=sortRows(DATA.batch_sign.rows);
+  }
   // Batch view: unassigned row must be yesterday batch pending only
   // (~206), not the 3-day snapshot blank row (~900 incl. new goods).
   if(batch&&!batch.waiting){
