@@ -555,14 +555,15 @@ function regionTotals(s){
 function batchTotals(track,baselines,nowMs){
   const today=new Date(nowMs+10*3600*1000).toISOString().slice(0,10);
   const yday=new Date(nowMs+10*3600*1000-86400000).toISOString().slice(0,10);
-  const dates=Object.keys(track||{}).sort();
-  let date=track&&track[yday]?yday:null;
-  if(!date){const past=dates.filter(d=>d<today);if(past.length)date=past[past.length-1];}
+  // Yesterday's newly allocated batch only (Chang 2026-12-23).
+  // Never fall back to an older batch: presenting it as current
+  // made driver detail look frozen while only the rate moved.
+  // Missing yesterday batch = waiting state, not old data.
+  const date=track&&track[yday]?yday:null;
   if(!date){
-    const bd=Object.keys(baselines||{}).sort();
-    if(!bd.length)return null;
-    const d=bd[bd.length-1],b=baselines[d];
-    return{waiting:true,date:d,north:{total:b.north.total,pending:b.north.pending},
+    const b=(baselines||{})[yday];
+    if(!b)return null;
+    return{waiting:true,date:yday,north:{total:b.north.total,pending:b.north.pending},
       city:{total:b.city.total,pending:b.city.pending}};
   }
   const e=track[date];
@@ -645,7 +646,11 @@ function renderSnap(s,notes,useBatch){
   // completion rate moved. Batch rows reconcile on remaining
   // (unsigned sum == overall left); their total can understate the
   // base by parcels signed before per-waybill tracking started.
-  if(batch&&!batch.waiting){
+  if(lastUseBatch&&(!batch||batch.waiting)){
+    // No yesterday batch yet: show no driver rows rather than the
+    // 3-day snapshot rows (old batch mixed in, Chang 2026-12-23).
+    rows=[];
+  }else if(batch&&!batch.waiting){
     if(batch.driver_rows&&batch.driver_rows.length)
       rows=sortRows(batch.driver_rows);
     else if(DATA.batch_sign&&DATA.batch_sign.rows&&
