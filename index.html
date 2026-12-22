@@ -638,19 +638,20 @@ function renderSnap(s,notes,useBatch){
     renderSnap(lastSnap,lastNotes,lastUseBatch);
   });
   let rows=sortRows(s.rows);
-  // Batch view driver detail must be yesterday's allocated batch
-  // only (Chang 2026-12-22), not the 3-day default rows which mix
-  // in the old batch. Use the batch snapshot only when its date
-  // matches the batch and its total is close to the frozen base.
-  if(batch&&!batch.waiting&&batch.driver_rows&&batch.driver_rows.length){
-    const bt=batch.driver_rows.reduce((n,r)=>n+r.signed+r.unsigned,0);
-    if(Math.abs(bt-batch.overall.total)<=Math.max(60,0.05*batch.overall.total))
+  // Batch view driver detail: yesterday's newly allocated batch
+  // only, old batches never shown (Chang 2026-12-23). Never fall
+  // back to the 3-day default rows in batch view: they mix in the
+  // old batch and made the detail look frozen while only the
+  // completion rate moved. Batch rows reconcile on remaining
+  // (unsigned sum == overall left); their total can understate the
+  // base by parcels signed before per-waybill tracking started.
+  if(batch&&!batch.waiting){
+    if(batch.driver_rows&&batch.driver_rows.length)
       rows=sortRows(batch.driver_rows);
-  }else if(batch&&!batch.waiting&&DATA.batch_sign&&DATA.batch_sign.rows&&
-     DATA.batch_sign.date_from===batch.date&&DATA.batch_sign.date_to===batch.date){
-    const bt=(DATA.batch_sign.total_signed||0)+(DATA.batch_sign.total_unsigned||0);
-    if(Math.abs(bt-batch.overall.total)<=Math.max(60,0.05*batch.overall.total))
+    else if(DATA.batch_sign&&DATA.batch_sign.rows&&
+       DATA.batch_sign.date_from===batch.date&&DATA.batch_sign.date_to===batch.date)
       rows=sortRows(DATA.batch_sign.rows);
+    else rows=[];
   }
   // Batch view: unassigned row must be yesterday batch pending only
   // (~206), not the 3-day snapshot blank row (~900 incl. new goods).
