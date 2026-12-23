@@ -358,7 +358,7 @@ async function decrypt(pw,enc){
 function normalize(d){
   // v3 {default, ranges, days}; v2 {default, days}; legacy {today, yesterday, last3days}
   if(d&&(d.default!==undefined||d.days||d.ranges))
-    return{default:d.default||null,days:d.days||{},ranges:d.ranges||{},outbound:d.outbound||null,drivers:d.drivers||[],assign:d.assign||null,driver_areas:d.driver_areas||{},driver_area_counts:d.driver_area_counts||{},unassigned_areas:d.unassigned_areas||{},batch_baselines:d.batch_baselines||{},batch_remaining:d.batch_remaining||{},daily_reports:d.daily_reports||[],batch_track:d.batch_track||{},batch_sign:d.batch_sign||null};
+    return{default:d.default||null,days:d.days||{},ranges:d.ranges||{},outbound:d.outbound||null,drivers:d.drivers||[],assign:d.assign||null,driver_areas:d.driver_areas||{},driver_area_counts:d.driver_area_counts||{},unassigned_areas:d.unassigned_areas||{},batch_baselines:d.batch_baselines||{},batch_remaining:d.batch_remaining||{},daily_reports:d.daily_reports||[],batch_track:d.batch_track||{},batch_sign:d.batch_sign||null,generated_at:d.generated_at||null};
   const days={};
   for(const k of['today','yesterday'])if(d&&d[k])days[d[k].date_from]=d[k];
   return{default:(d&&d.last3days)||null,days,ranges:{},outbound:null,drivers:[],assign:null,driver_areas:{},driver_area_counts:{},unassigned_areas:{}};
@@ -556,8 +556,8 @@ function batchTotals(track,baselines,nowMs){
   }
   const e=track[date];
   const out={waiting:false,date,estimated:!!e.estimated,
-    allocated_at:e.allocated_at||null,overall:e.overall,
-    driver_rows:e.driver_rows||null};
+    allocated_at:e.allocated_at||null,updated_at:e.updated_at||null,
+    overall:e.overall,driver_rows:e.driver_rows||null};
   for(const k of['north','city'])out[k]={...e[k]};
   return out;
 }
@@ -609,9 +609,18 @@ function renderSnap(s,notes,useBatch){
   if(!s||!s.rows||!s.rows.length){
     c.innerHTML=(notes||'')+'<div class="empty">该时间段暂无数据</div>';dl.innerHTML='';return;
   }
-  $('updated').textContent=fmtTime(s.fetched_at||new Date().toISOString())+' 更新（布里斯班）';
-  $('stale').hidden=!s.fetched_at||(Date.now()-new Date(s.fetched_at))<30*60*1000;
   const batch=lastUseBatch?batchTotals(DATA.batch_track,DATA.batch_baselines,Date.now()):null;
+  // Displayed batch numbers come from batch_track, not the default
+  // sign snapshot. Their timestamp must match: default fetched_at
+  // can stay at the last unmasked read (17:33) while batch_track
+  // keeps updating via detail API, which showed new 83.02% under
+  // an old time + stale warning (2026-12-23). generated_at is the
+  // fallback for payloads published before batch updated_at.
+  const shownAt=(batch&&!batch.waiting)
+    ?(batch.updated_at||DATA.generated_at||s.fetched_at)
+    :s.fetched_at;
+  $('updated').textContent=fmtTime(shownAt||new Date().toISOString())+' 更新（布里斯班）';
+  $('stale').hidden=!shownAt||(Date.now()-new Date(shownAt))<30*60*1000;
   const ov=batch&&!batch.waiting?batch.overall
     :{total:s.total_signed+s.total_unsigned,done:s.total_signed,left:s.total_unsigned,rate:s.total_rate};
   const rate=Math.min(100,Math.max(0,ov.rate));
