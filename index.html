@@ -87,13 +87,6 @@ h1{font-size:20px;letter-spacing:.04em}
 .rep-rates b{font-size:22px;color:var(--green-d)}
 .rep-rates small{display:block;font-size:12px;color:var(--mut);margin-top:2px}
 @media(max-width:430px){.region-grid{gap:10px}.region-card{padding:15px 13px;border-radius:16px}.region-card .r-head{font-size:15px}.region-card .r-rate{font-size:29px}.region-card .r-nums{font-size:12px}.region-card .r-nums .n b{font-size:15px}.region-card .r-rem{font-size:13px}}
-.range-row{display:flex;gap:10px;margin-bottom:14px}
-.range-box{flex:1;display:flex;align-items:center;gap:9px;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:13px 14px;font-size:16px;color:var(--ink);cursor:pointer;text-align:left}
-.range-box .cal{color:var(--green);font-size:18px}
-.range-box .chev{margin-left:auto;color:var(--mut)}
-.range-row input[type=date]{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:12px 10px;font-size:15px;color:var(--ink)}
-.range-row .tilde{align-self:center;color:var(--mut)}
-.range-row .qbtn{padding:0 22px;border:0;border-radius:13px;background:#0a6b45;color:#fff;font-size:16px;font-weight:600;cursor:pointer}
 .detail-head{display:flex;align-items:center;justify-content:space-between;margin:4px 0 12px}
 .detail-head h2{font-size:20px}
 .detail-head select{padding:9px 10px;border:1px solid var(--line);border-radius:11px;background:var(--card);color:var(--ink);font-size:14px}
@@ -268,11 +261,6 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <section id="view-sign">
   <div class="sub" id="updated"></div>
   <div class="note" id="stale" hidden>数据已超过 30 分钟未更新，可能同步中断，请稍后再看。</div>
-  <div class="range-row">
-    <input type="date" id="from"><span class="tilde">~</span><input type="date" id="to">
-    <button class="qbtn" id="query">查询</button>
-  </div>
-  <div class="err" id="perr"></div>
   <div id="content"></div>
   <div class="detail-head"><h2>司机签收明细</h2>
     <select id="sign-sort"><option value="code">司机编号</option><option value="rate">完成率</option></select></div>
@@ -391,7 +379,7 @@ async function unlock(pw,remember){
   $('remember').checked=!!remember;
   $('gate').hidden=true;$('app').hidden=false;
   try{const sv=sessionStorage.getItem('jt-view');if(sv&&sv!=='sign'&&typeof setView==='function')setView(sv);}catch(e){}
-  initPicker();render();
+  render();
   try{const last=localStorage.getItem('jt-create-last');
     if(last&&typeof startCreatePoll==='function')startCreatePoll(last);}catch(e){}
 }
@@ -683,47 +671,11 @@ function renderSnap(s,notes,useBatch){
   }).join(''):'<div class="empty">没有符合的司机</div>';
 }
 function render(){
-  $('perr').textContent='';
+  // Time-range query removed (Chang 2026-12-23): sign page always
+  // shows the default snapshot / yesterday batch view.
   if(!DATA.default){$('content').innerHTML='<div class="empty">等待首次同步…</div>';$('updated').textContent='';return;}
-  const from=$('from').value,to=$('to').value;
-  if(!from||!to||(from===DATA.default.date_from&&to===DATA.default.date_to))renderSnap(DATA.default);
-  else queryCustom();
+  renderSnap(DATA.default);
 }
-function queryCustom(){
-  const from=$('from').value,to=$('to').value;
-  $('perr').textContent='';
-  if(!from||!to){$('perr').textContent='请选择起止日期';return;}
-  if(from>to){$('perr').textContent='开始日期不能晚于结束日期';return;}
-  const span=(new Date(to)-new Date(from))/86400000+1;
-  if(span>3){$('perr').textContent='自选最多跨 3 天，请缩小范围';return;}
-  // Exact backend range snapshot first: identical to querying JMS
-  // with the same dates. Per-day sum is only a fallback until that
-  // exact range has been fetched.
-  const exact=DATA.ranges[from+'_'+to];
-  if(exact){
-    renderSnap(exact,'<div class="sub">与后台同区间查询一致，更新时间见上方。</div>',false);
-    return;
-  }
-  if(exact===null){
-    renderSnap(null,'<div class="note">后台该区间无数据。</div>');
-    return;
-  }
-  const s=aggregateDays(DATA.days,from,to);
-  let notes=s.missing.length?
-    '<div class="note">'+s.missing.join('、')+' 无数据（未抓取或当日无派送），汇总不含该日。</div>':'';
-  notes+='<div class="sub">该区间精确数据抓取中，暂为逐日汇总，未分配未签数与后台区间查询可能略有差异。</div>';
-  renderSnap(s,notes,false);
-}
-function initPicker(){
-  const dates=Object.keys(DATA.days).sort();
-  const latest=dates.length?dates[dates.length-1]:(DATA.default?DATA.default.date_to:'');
-  if(!latest)return;
-  const earliest=dates.length?dates[0]:addDays(latest,-13);
-  for(const id of['from','to']){$(id).min=earliest;$(id).max=latest;}
-  $('to').value=(DATA.default&&DATA.default.date_to)||latest;
-  $('from').value=(DATA.default&&DATA.default.date_from)||(addDays(latest,-2)>=earliest?addDays(latest,-2):earliest);
-}
-$('query').onclick=render;
 $('sign-sort').addEventListener('change',e=>{signSort=e.target.value;if(lastSnap)renderSnap(lastSnap,lastNotes);});
 $('sign-filter').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
