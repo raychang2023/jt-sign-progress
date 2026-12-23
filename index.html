@@ -714,7 +714,7 @@ setInterval(async()=>{
 },60000);
 
 /* ---- views + assign ---- */
-let view='sign', obSel=new Set(), obOpen=new Set(), segDate='t1', pendingReq=null, recDateTouched=false;
+let view='sign', obSel=new Set(), obOpen=new Set(), segDate='t1', pendingReq=null, pendingReqs=null, recDateTouched=false;
 function todayBne(){return new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Brisbane'});}
 /* New submissions only: kept locally until the same id appears in server
    data.json. The old jt-assign-local key is never read (deleted records
@@ -848,6 +848,30 @@ function selectedRows(){
   return out;
 }
 function segLabel(r){return r.segment+(r.suburb?' · '+r.suburb:'');}
+/* Auto-split: the backend accepts one dimension (whole segment OR
+   suburb) and one state (pending OR already-assigned reassign) per
+   submission, so a mixed selection is split into up to 4 requests:
+   whole/suburb x pending/assigned. A row with pending>0 goes to the
+   pending group (its assigned tickets stay put); pending==0 is a
+   reassign of its assigned tickets. Executor unchanged. */
+function splitAssignRows(rows){
+  const groups=[],byKey={};
+  for(const r of rows){
+    const dim=r.suburb?'suburb':'segment';
+    const state=r.pending>0?'pending':'assigned';
+    const key=dim+'-'+state;
+    if(!byKey[key]){
+      byKey[key]={key,dim,state,rows:[],
+        label:(dim==='suburb'?'小区':'整区')+' · '+(state==='pending'?'待分配':'已分配调整')};
+      groups.push(byKey[key]);
+    }
+    byKey[key].rows.push(r);
+  }
+  return groups;
+}
+function groupTickets(g){
+  return g.rows.reduce((a,r)=>a+(g.state==='pending'?r.pending:r.assigned),0);
+}
 function renderAssignBar(){
   const rows=selectedRows(),n=rows.reduce((a,r)=>a+r.pending,0),m=rows.reduce((a,r)=>a+r.assigned,0);
   const btn=$('assign-submit');
@@ -960,28 +984,36 @@ $('rec-date').addEventListener('change',()=>{recDateTouched=true;renderRecords()
 $('rec-today').onclick=()=>{recDateTouched=false;$('rec-date').value=todayBne();renderRecords();};
 $('assign-submit').onclick=()=>{
   const rows=selectedRows();if(!rows.length)return;
-  pendingReq={
-    id:'a-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),
-    created_at:new Date().toISOString(),
+  const groups=splitAssignRows(rows);
+  const baseId='a-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
+  const now=Date.now();
+  pendingReq=null;
+  pendingReqs=groups.map((g,i)=>({
+    id:groups.length>1?baseId+'-'+(i+1):baseId,
+    created_at:new Date(now+i).toISOString(),
     driver:$('driver-select').value,
     delivery:segDate,
     outbound_date:DATA.outbound.date,
     outbound_fetched_at:DATA.outbound.fetched_at,
-    segments:rows.map(r=>({segment:r.segment,postcode:r.postcode||'',suburb:r.suburb||'',pending:r.pending,assigned:r.assigned,total:r.total})),
+    segments:g.rows.map(r=>({segment:r.segment,postcode:r.postcode||'',suburb:r.suburb||'',pending:r.pending,assigned:r.assigned,total:r.total})),
     status:'queued'
-  };
+  }));
   const n=rows.reduce((a,r)=>a+r.pending,0),m=rows.reduce((a,r)=>a+r.assigned,0);
   $('modal-body').innerHTML=
-    '<div class="kv"><span>司机</span><b>'+esc(pendingReq.driver)+'</b></div>'+
+    '<div class="kv"><span>司机</span><b>'+esc(pendingReqs[0].driver)+'</b></div>'+
     '<div class="kv"><span>派送日期</span><b>'+(segDate==='today'?'当天':'T+1（明天）')+'</b></div>'+
     '<div class="kv"><span>分组</span><b>'+rows.length+' 组 · 待分配 '+n+' 票'+(m?' · 已分配 '+m+' 票':'')+'</b></div>'+
+    (groups.length>1
+      ?'<div class="kv"><span>自动拆单</span><b>混选将拆成 '+groups.length+' 条提交</b></div>'+
+       groups.map((g,i)=>'<div class="kv"><span>第 '+(i+1)+' 条 · '+esc(g.label)+'</span><b>'+g.rows.length+' 组 · '+groupTickets(g)+' 票</b></div>').join('')
+      :'')+
     rows.map(r=>'<div class="kv"><span>'+esc(segLabel(r))+'</span><b>待分配 '+r.pending+' · 已分配 '+r.assigned+'</b></div>').join('')+
     '<div class="meta" style="color:var(--mut);font-size:13px;margin-top:12px">提交后自动在后台执行；执行前会核对票数，票数变化则停下报错，不会乱分。</div>';
   document.querySelector('#modal h2').textContent='确认分配';
   $('modal-ok').textContent='确认提交';
   $('modal').hidden=false;
 };
-$('modal-cancel').onclick=()=>{$('modal').hidden=true;pendingReq=null;};
+$('modal-cancel').onclick=()=>{$('modal').hidden=true;pendingReq=null;pendingReqs=null;};
 async function decryptText(pw,enc){
   const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
   const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(enc.salt),iterations:enc.iter,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
@@ -992,7 +1024,8 @@ async function decryptText(pw,enc){
 // Fast status polling after submit: check data.json every 2s until the
 // record reaches a final state, then fall back to the 60s refresh.
 let fastPollTimer=null;
-function startFastPoll(reqId){
+function startFastPoll(reqIds){
+  const ids=Array.isArray(reqIds)?reqIds:[reqIds];
   if(fastPollTimer)clearInterval(fastPollTimer);
   const started=Date.now();
   const tick=async()=>{
@@ -1001,11 +1034,16 @@ function startFastPoll(reqId){
       const enc=await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
       DATA=normalize(await decrypt(CURPW,enc));
       render();if(view==='assign')renderAssign();if(view==='records')renderRecords();if(view==='report')renderReports();
-      const rec=((DATA.assign&&DATA.assign.records)||[]).find(r=>r.id===reqId);
-      if(rec)savePendingAssign(loadPendingAssign().filter(r=>r.id!==reqId));
-      if(rec&&['done','failed','expired'].includes(rec.status)){
+      const recs=((DATA.assign&&DATA.assign.records)||[]).filter(r=>ids.includes(r.id));
+      if(recs.length){const seen=new Set(recs.map(r=>r.id));
+        savePendingAssign(loadPendingAssign().filter(r=>!seen.has(r.id)));}
+      const final=recs.filter(r=>['done','failed','expired'].includes(r.status));
+      if(final.length>=ids.length){
         clearInterval(fastPollTimer);fastPollTimer=null;
-        $('assign-err').textContent=rec.status==='done'?'分配成功，结果看分配记录。':'分配失败，结果看分配记录。';
+        const ok=final.filter(r=>r.status==='done').length;
+        $('assign-err').textContent=ids.length>1
+          ?('拆单 '+ids.length+' 条：成功 '+ok+' 条'+(ok<ids.length?'，失败 '+(ids.length-ok)+' 条，结果看分配记录。':'，全部成功。'))
+          :(ok?'分配成功，结果看分配记录。':'分配失败，结果看分配记录。');
       }
     }catch(e){/* keep polling until timeout */}
   };
@@ -1103,8 +1141,8 @@ $('create-copy').onclick=async()=>{
   setTimeout(()=>{$('create-copy').textContent='复制编号和密码';},2000);
 };
 $('modal-ok').onclick=async()=>{
-  if(!pendingReq)return;
-  if(pendingReq.type==='create-driver'){
+  if(!pendingReq&&!pendingReqs)return;
+  if(pendingReq&&pendingReq.type==='create-driver'){
     const req=pendingReq;
     $('modal-ok').disabled=true;$('modal-ok').textContent='提交中…';
     $('create-err').textContent='';createResultText='';
@@ -1122,30 +1160,54 @@ $('modal-ok').onclick=async()=>{
   }
   $('assign-err').textContent='';
   $('modal-ok').disabled=true;$('modal-ok').textContent='提交中…';
+  const reqs=pendingReqs||[pendingReq];
+  const submitted=[],failed=[];
+  for(const req of reqs){
+    try{
+      const body=JSON.stringify(req);
+      const ts=Math.floor(Date.now()/1000);
+      const keyRaw=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(CURPW));
+      const key=await crypto.subtle.importKey('raw',keyRaw,{name:'HMAC',hash:'SHA-256'},false,['sign']);
+      const sigBuf=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(ts+'.'+body));
+      const sig=[...new Uint8Array(sigBuf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+      const resp=await fetch('https://janespacemac-mini.tail026e2a.ts.net/assign',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','X-JT-Ts':String(ts),'X-JT-Sig':sig},
+        body});
+      if(!resp.ok)throw new Error('HTTP '+resp.status);
+      submitted.push(req);
+    }catch(e){
+      failed.push({req,error:e.message});
+    }
+  }
   try{
-    const body=JSON.stringify(pendingReq);
-    const ts=Math.floor(Date.now()/1000);
-    const keyRaw=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(CURPW));
-    const key=await crypto.subtle.importKey('raw',keyRaw,{name:'HMAC',hash:'SHA-256'},false,['sign']);
-    const sigBuf=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(ts+'.'+body));
-    const sig=[...new Uint8Array(sigBuf)].map(b=>b.toString(16).padStart(2,'0')).join('');
-    const resp=await fetch('https://janespacemac-mini.tail026e2a.ts.net/assign',{
-      method:'POST',
-      headers:{'Content-Type':'application/json','X-JT-Ts':String(ts),'X-JT-Sig':sig},
-      body});
-    if(!resp.ok)throw new Error('HTTP '+resp.status);
-    const reqId=pendingReq.id;
-    const pend=loadPendingAssign().filter(r=>r.id!==reqId);
-    pend.push({id:pendingReq.id,created_at:pendingReq.created_at,driver:pendingReq.driver,
-      delivery:pendingReq.delivery,segments:pendingReq.segments,status:'queued'});
-    savePendingAssign(pend);
-    recDateTouched=false;
-    obSel.clear();pendingReq=null;$('modal').hidden=true;startFastPoll(reqId);
+    if(submitted.length){
+      const ids=new Set(submitted.map(r=>r.id));
+      const pend=loadPendingAssign().filter(r=>!ids.has(r.id));
+      for(const r of submitted)pend.push({id:r.id,created_at:r.created_at,driver:r.driver,
+        delivery:r.delivery,segments:r.segments,status:'queued'});
+      savePendingAssign(pend);
+      recDateTouched=false;
+      startFastPoll(submitted.map(r=>r.id));
+    }
+    if(failed.length){
+      /* Keep only the failed groups ticked so a retry resubmits just
+         those, never the ones already queued. */
+      obSel.clear();
+      for(const f of failed)for(const s of f.req.segments)
+        obSel.add(s.suburb?s.segment+'|'+s.postcode+'|'+s.suburb:s.segment);
+      $('assign-err').textContent=(submitted.length
+        ?'已提交 '+submitted.length+'/'+reqs.length+' 条；'
+        :'')+'提交失败 '+failed.length+' 条（'+failed.map(f=>f.error).join('；')+
+        '），失败的已保留勾选，请重试，不要重复提交已成功的。';
+    }else{
+      obSel.clear();
+      $('assign-err').textContent=reqs.length>1
+        ?'已拆成 '+reqs.length+' 条提交，正在执行，结果自动更新。'
+        :'已提交，正在执行，结果自动更新。';
+    }
+    pendingReq=null;pendingReqs=null;$('modal').hidden=true;
     renderAssign();
-    $('assign-err').textContent='已提交，正在执行，结果自动更新。';
-  }catch(e){
-    $('assign-err').textContent='提交失败：'+e.message+'，这次没有提交，请重试。';
-    $('modal').hidden=true;
   }finally{
     $('modal-ok').disabled=false;$('modal-ok').textContent='确认提交';
   }
@@ -1233,6 +1295,7 @@ $('create-submit').onclick=()=>{
     '<div class="kv"><span>区域</span><b>'+(createRegion==='city'?'City 区':'北区')+'</b></div>'+
     '<div class="kv"><span>驾照照片</span><b>已上传</b></div>';
   $('modal-ok').textContent='确认新建';
+  pendingReqs=null;
   pendingReq={type:'create-driver',id:'d-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10),code,name,phone,region:createRegion,licence_image:createPhotoData};
   $('modal').hidden=false;
 };
