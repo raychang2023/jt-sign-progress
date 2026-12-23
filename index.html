@@ -948,9 +948,9 @@ function renderRecords(){
   const day=rd?rd.value:'';
   const shown=all.filter(r=>!day||new Date(r.created_at).toLocaleDateString('en-CA',{timeZone:'Australia/Brisbane'})===day);
   if($('rec-count'))$('rec-count').textContent=day+' · 共 '+shown.length+' 条';
-  const st={queued:['排队中','wait'],running:['执行中','wait'],done:['成功','ok'],failed:['失败','bad'],expired:['已过期未执行','bad']};
+  const st={queued:['上传中','wait'],running:['执行中','wait'],done:['成功','ok'],failed:['失败','bad'],expired:['已过期未执行','bad']};
   $('assign-records').innerHTML=shown.length?shown.map(r=>{
-    const s=st[r.status]||[r.status||'排队中','wait'];
+    const s=st[r.status]||[r.status||'上传中','wait'];
     return '<div class="rec"><span class="st '+s[1]+'">'+s[0]+'</span> · '+esc(r.driver)+' · '+(r.delivery==='today'?'当天':'T+1')+
       '<div class="meta">'+r.segments.map(x=>esc(x.segment)+(x.suburb?' · '+esc(x.suburb):'')+'（'+(x.pending||x.assigned||x.total||0)+'票）').join('、')+
       '<br>'+fmtTime(r.created_at)+(r.message?' · '+esc(r.message):'')+'</div></div>';
