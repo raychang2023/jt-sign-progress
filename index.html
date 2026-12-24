@@ -346,7 +346,7 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <div class="btns"><button id="modal-cancel">取消</button><button id="modal-ok">确认提交</button></div>
 </div></div>
 <script>
-const UI_VERSION='20261224-05';
+const UI_VERSION='20261224-06';
 /* GitHub Pages serves index.html with max-age=600, so a phone can run a
    stale page against fresh data (2026-12-24: old page hid 退回 and
    undercounted driver totals). Check for a newer UI and self-reload.
@@ -359,6 +359,22 @@ async function checkUiVersion(){
   }catch(e){/* offline: keep current page */}
 }
 checkUiVersion();
+/* Data first from the Mac mini via Funnel (same encrypted blob), falling
+   back to the Pages copy. GitHub Pages build throttling froze the public
+   data.json at 18:20 on 2026-12-24 while sync data was already 18:30;
+   refresh could not fix that. Funnel copy is realtime. */
+const DATA_URL='https://janespacemac-mini.tail026e2a.ts.net/data.json';
+async function fetchEnc(){
+  try{
+    const ctl=new AbortController();
+    const timer=setTimeout(()=>ctl.abort(),5000);
+    const r=await fetch(DATA_URL+'?t='+Date.now(),
+      {cache:'no-store',signal:ctl.signal});
+    clearTimeout(timer);
+    if(r.ok)return await r.json();
+  }catch(e){/* funnel down: use Pages copy */}
+  return await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
+}
 let DATA=null, CURPW=null;
 const PW_KEY='jt-sign-pw';
 const $=id=>document.getElementById(id);
@@ -378,7 +394,7 @@ function normalize(d){
   return{default:(d&&d.last3days)||null,days,ranges:{},outbound:null,drivers:[],assign:null,driver_areas:{},driver_area_counts:{},unassigned_areas:{}};
 }
 async function unlock(pw,remember){
-  const enc=await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
+  const enc=await fetchEnc();
   DATA=normalize(await decrypt(pw,enc));
   CURPW=pw;
   // Remembered: localStorage, auto-login next visit. Not remembered:
@@ -750,7 +766,7 @@ if(savedLocal){
 // current tab, so an open page tracks syncs without manual reload.
 async function refreshLatestData(){
   if(!CURPW||!DATA)return false;
-  const enc=await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
+  const enc=await fetchEnc();
   DATA=normalize(await decrypt(CURPW,enc));
   render();if(view==='assign')renderAssign();if(view==='records')renderRecords();if(view==='report')renderReports();
   return true;
@@ -1078,7 +1094,7 @@ function startFastPoll(reqIds){
   const tick=async()=>{
     if(!CURPW||Date.now()-started>90000){clearInterval(fastPollTimer);fastPollTimer=null;return;}
     try{
-      const enc=await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
+      const enc=await fetchEnc();
       DATA=normalize(await decrypt(CURPW,enc));
       render();if(view==='assign')renderAssign();if(view==='records')renderRecords();if(view==='report')renderReports();
       const recs=((DATA.assign&&DATA.assign.records)||[]).filter(r=>ids.includes(r.id));
