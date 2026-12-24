@@ -346,7 +346,7 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <div class="btns"><button id="modal-cancel">取消</button><button id="modal-ok">确认提交</button></div>
 </div></div>
 <script>
-const UI_VERSION='20261224-02';
+const UI_VERSION='20261224-03';
 /* GitHub Pages serves index.html with max-age=600, so a phone can run a
    stale page against fresh data (2026-12-24: old page hid 退回 and
    undercounted driver totals). Check for a newer UI and self-reload.
@@ -554,6 +554,26 @@ function regionTotals(s){
 // 出仓那批 (2300 多), 总数以昨天出仓为基础, 不含今天新货。
 // 基线在下午分配时冻结运单集合 (含昨天未分配结转), 北区 24h
 // 达 90% 达标, City 48h 内完成; 剩余 = 基线运单仍未签的票数。
+// 退件不计算完成率 (Chang 2026-12-24): returned parcels leave
+// 剩余 and display as 退回, but are excluded from both sides of
+// the rate. Recompute here too so cached/older payloads and stored
+// daily reports cannot keep showing the old (signed+returned)/total.
+function rateExcludingReturned(signed,total,returned){
+  const base=Math.max(0,(Number(total)||0)-(Number(returned)||0));
+  return base?Math.round((Number(signed)||0)*10000/base)/100:0;
+}
+function normalizeBatchRate(t){
+  if(!t)return t;
+  const returned=Number(t.returned)||0;
+  const signed=(Number(t.done)||0)-returned;
+  return{...t,returned,rate:rateExcludingReturned(signed,t.total,returned)};
+}
+function normalizeDriverRate(r){
+  if(!r)return r;
+  const returned=Number(r.returned)||0;
+  const total=(Number(r.signed)||0)+(Number(r.unsigned)||0)+returned;
+  return{...r,returned,rate:rateExcludingReturned(r.signed,total,returned)};
+}
 function batchTotals(track,baselines,nowMs){
   const today=new Date(nowMs+10*3600*1000).toISOString().slice(0,10);
   const yday=new Date(nowMs+10*3600*1000-86400000).toISOString().slice(0,10);
@@ -571,8 +591,9 @@ function batchTotals(track,baselines,nowMs){
   const e=track[date];
   const out={waiting:false,date,estimated:!!e.estimated,
     allocated_at:e.allocated_at||null,updated_at:e.updated_at||null,
-    overall:e.overall,driver_rows:e.driver_rows||null};
-  for(const k of['north','city'])out[k]={...e[k]};
+    overall:normalizeBatchRate(e.overall),
+    driver_rows:e.driver_rows?e.driver_rows.map(normalizeDriverRate):null};
+  for(const k of['north','city'])out[k]=normalizeBatchRate(e[k]);
   return out;
 }
 // BATCH-END
@@ -757,8 +778,8 @@ function renderReports(){
   const list=(DATA&&DATA.daily_reports)||[];
   const el=$('daily-reports');if(!el)return;
   if(!list.length){el.innerHTML='<div class="empty">暂无日报，今晚 23:59 记录第一份。</div>';return;}
-  const rateBox=(label,t)=>'<div><span>'+label+'完成率</span><b>'+t.rate.toFixed(2)+'%</b>'+
-    '<small>已完成 '+t.done.toLocaleString()+' / '+t.total.toLocaleString()+' · 剩余 '+t.left.toLocaleString()+'</small></div>';
+  const rateBox=(label,raw)=>{const t=normalizeBatchRate(raw);return '<div><span>'+label+'完成率</span><b>'+t.rate.toFixed(2)+'%</b>'+
+    '<small>已完成 '+t.done.toLocaleString()+' / '+t.total.toLocaleString()+(t.returned?' · 退回 '+t.returned.toLocaleString():'')+' · 剩余 '+t.left.toLocaleString()+'</small></div>';};
   el.innerHTML=list.map(r=>{
     const d=r.batch_date.split('-');
     return '<div class="rep-card"><div class="rep-head"><b>'+parseInt(d[1],10)+'月'+parseInt(d[2],10)+'日出仓</b>'+
