@@ -346,7 +346,7 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <div class="btns"><button id="modal-cancel">取消</button><button id="modal-ok">确认提交</button></div>
 </div></div>
 <script>
-const UI_VERSION='20261224-06';
+const UI_VERSION='20261224-07';
 /* GitHub Pages serves index.html with max-age=600, so a phone can run a
    stale page against fresh data (2026-12-24: old page hid 退回 and
    undercounted driver totals). Check for a newer UI and self-reload.
@@ -827,6 +827,39 @@ function driverSort(a,b){
   const ra=/^jane/i.test(a.code)?0:1, rb=/^jane/i.test(b.code)?0:1;
   return ra-rb||naturalCmp(a.code,b.code);
 }
+/* On-demand driver refresh: a search with no match (e.g. driver just
+   created directly in JMS) asks the Mac mini to query JMS once and
+   hand back the fresh list, instead of waiting for the 60s poll
+   (Chang 2026-12-24: 1 min too slow). Debounced, one in flight,
+   same query not retried within 20s. */
+let drvRefreshBusy=false,drvRefreshLast={q:'',t:0},drvRefreshTimer=null;
+function maybeRefreshDrivers(q){
+  if(drvRefreshBusy||!CURPW||q.length<4)return;
+  if(drvRefreshLast.q===q&&Date.now()-drvRefreshLast.t<20000)return;
+  clearTimeout(drvRefreshTimer);
+  drvRefreshTimer=setTimeout(async()=>{
+    if(drvRefreshBusy)return;
+    if(($('driver-search').value||'').toLowerCase()!==q)return;
+    drvRefreshBusy=true;drvRefreshLast={q,t:Date.now()};
+    const sel=$('driver-select');
+    if(sel)sel.innerHTML='<option value="">同步司机中…</option>';
+    try{
+      const id='drv-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);
+      const r=await signedPost('/drivers-refresh',{id});
+      const rid=r.id||id;
+      for(let i=0;i<30;i++){
+        await new Promise(res=>setTimeout(res,1000));
+        const st=await signedPost('/drivers-refresh-status',{id:rid});
+        if(st.done){
+          if(st.ok&&st.drivers&&st.drivers.length)DATA.drivers=st.drivers;
+          break;
+        }
+      }
+    }catch(e){/* keep showing last good list */}
+    drvRefreshBusy=false;
+    renderDrivers();renderAssignBar();
+  },800);
+}
 function renderDrivers(){
   const q=($('driver-search').value||'').toLowerCase();
   const list=(DATA.drivers||[]).slice().sort(driverSort)
@@ -834,8 +867,9 @@ function renderDrivers(){
   const cur=$('driver-select').value;
   $('driver-select').innerHTML=list.length
     ?list.map(d=>'<option value="'+esc(d.code)+'">'+esc(d.code)+(d.name&&d.name!==d.code?' · '+esc(d.name):'')+'</option>').join('')
-    :'<option value="">无匹配司机</option>';
+    :'<option value="">'+(drvRefreshBusy?'同步司机中…':'无匹配司机')+'</option>';
   if(cur&&list.some(d=>d.code===cur))$('driver-select').value=cur;
+  if(q&&!list.length)maybeRefreshDrivers(q);
 }
 function renderAssign(){
   const ob=DATA.outbound;
