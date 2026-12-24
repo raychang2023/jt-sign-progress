@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>JaneSpace</title>
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
@@ -345,6 +346,19 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <div class="btns"><button id="modal-cancel">取消</button><button id="modal-ok">确认提交</button></div>
 </div></div>
 <script>
+const UI_VERSION='20261224-02';
+/* GitHub Pages serves index.html with max-age=600, so a phone can run a
+   stale page against fresh data (2026-12-24: old page hid 退回 and
+   undercounted driver totals). Check for a newer UI and self-reload.
+   Only reload forward, never back to an older build during Pages lag. */
+async function checkUiVersion(){
+  try{
+    const html=await (await fetch('index.html?t='+Date.now(),{cache:'no-store'})).text();
+    const m=html.match(/UI_VERSION='([^']+)'/);
+    if(m&&m[1]>UI_VERSION)location.reload();
+  }catch(e){/* offline: keep current page */}
+}
+checkUiVersion();
 let DATA=null, CURPW=null;
 const PW_KEY='jt-sign-pw';
 const $=id=>document.getElementById(id);
@@ -723,6 +737,7 @@ async function refreshLatestData(){
   return true;
 }
 setInterval(async()=>{
+  checkUiVersion();
   try{await refreshLatestData();}catch(e){/* keep showing last good data */}
 },60000);
 
