@@ -847,7 +847,7 @@ function maybeRefreshDrivers(q){
       const id='drv-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);
       const r=await signedPost('/drivers-refresh',{id});
       const rid=r.id||id;
-      for(let i=0;i<30;i++){
+      for(let i=0;i<60;i++){
         await new Promise(res=>setTimeout(res,1000));
         const st=await signedPost('/drivers-refresh-status',{id:rid});
         if(st.done){
@@ -856,7 +856,7 @@ function maybeRefreshDrivers(q){
         }
       }
     }catch(e){/* keep showing last good list */}
-    drvRefreshBusy=false;
+    drvRefreshBusy=false;drvRefreshLast={q,t:Date.now()};
     renderDrivers();renderAssignBar();
   },800);
 }
