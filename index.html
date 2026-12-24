@@ -578,7 +578,8 @@ function regionCard(key,label,batch){
     '<span class="r-bar"><i style="width:'+Math.min(100,Math.max(0,t.rate))+'%"></i></span>'+
     '<span class="r-nums"><span class="n">已完成<b>'+t.done.toLocaleString()+'</b></span>'+
     '<span class="n">总计<b>'+t.total.toLocaleString()+'</b></span>'+
-    '<span class="r-rem">剩余 '+t.left.toLocaleString()+'</span></span></button>';
+    '<span class="r-rem">剩余 '+t.left.toLocaleString()+'</span>'+
+    (t.returned?'<span class="n">退回<b>'+t.returned.toLocaleString()+'</b></span>':'')+'</span></button>';
 }
 // 区域标识 (Chang 2026-12-22 退回旧区显示): 批次卡只显示
 // 当前批次区域, 不显示旧数据。如 Jane048 只显示 202, 不显示
@@ -628,7 +629,8 @@ function renderSnap(s,notes,useBatch){
     '<div class="rate">'+ov.rate.toFixed(2)+'%</div>'+
     '<div class="overall-bar"><i style="width:'+rate+'%"></i></div>'+
     '<div class="cols"><div class="col"><span>总包裹</span><b>'+ov.total.toLocaleString()+'</b></div>'+
-    '<div class="col"><span class="g">已签收</span><b class="g">'+ov.done.toLocaleString()+'</b></div>'+
+    '<div class="col"><span class="g">已签收</span><b class="g">'+(ov.done-(ov.returned||0)).toLocaleString()+'</b></div>'+
+    (ov.returned?'<div class="col"><span>退回</span><b>'+ov.returned.toLocaleString()+'</b></div>':'')+
     '<div class="col"><span class="o">未签收</span><b class="o">'+ov.left.toLocaleString()+'</b></div></div>'+
     '<div class="region-grid">'+regionCard('north','北区',batch)+regionCard('city','City',batch)+'</div></div>';
   c.querySelectorAll('[data-region]').forEach(b=>b.onclick=()=>{
@@ -675,7 +677,9 @@ function renderSnap(s,notes,useBatch){
     const rem=r.unsigned;
     return '<div class="card '+cls+'"><div class="row"><span><span class="code">'+(r.driver_code||'未分配')+'</span>'+areaHtml+'</span>'+
       '<span class="pct">'+r.rate.toFixed(2)+'%</span></div>'+
-      '<div class="nums">总计 '+(r.signed+r.unsigned)+' &nbsp;|&nbsp; 已签 '+r.signed+' &nbsp;|&nbsp; <span class="rem">剩余 '+rem+'</span></div>'+
+      '<div class="nums">总计 '+(r.signed+r.unsigned+(r.returned||0))+' &nbsp;|&nbsp; 已签 '+r.signed+
+      (r.returned?' &nbsp;|&nbsp; 退回 '+r.returned:'')+
+      ' &nbsp;|&nbsp; <span class="rem">剩余 '+rem+'</span></div>'+
       '<div class="bar"><i style="width:'+Math.min(100,r.rate)+'%"></i></div></div>';
   }).join(''):'<div class="empty">没有符合的司机</div>';
 }
