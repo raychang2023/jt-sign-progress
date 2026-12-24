@@ -346,7 +346,7 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <div class="btns"><button id="modal-cancel">取消</button><button id="modal-ok">确认提交</button></div>
 </div></div>
 <script>
-const UI_VERSION='20261224-03';
+const UI_VERSION='20261224-04';
 /* GitHub Pages serves index.html with max-age=600, so a phone can run a
    stale page against fresh data (2026-12-24: old page hid 退回 and
    undercounted driver totals). Check for a newer UI and self-reload.
@@ -554,25 +554,25 @@ function regionTotals(s){
 // 出仓那批 (2300 多), 总数以昨天出仓为基础, 不含今天新货。
 // 基线在下午分配时冻结运单集合 (含昨天未分配结转), 北区 24h
 // 达 90% 达标, City 48h 内完成; 剩余 = 基线运单仍未签的票数。
-// 退件不计算完成率 (Chang 2026-12-24): returned parcels leave
-// 剩余 and display as 退回, but are excluded from both sides of
-// the rate. Recompute here too so cached/older payloads and stored
-// daily reports cannot keep showing the old (signed+returned)/total.
-function rateExcludingReturned(signed,total,returned){
-  const base=Math.max(0,(Number(total)||0)-(Number(returned)||0));
+// 退回不算完成 (Chang 2026-12-24): returned parcels leave 剩余
+// and display as 退回, but completion rate is signed/total.
+// Recompute here too so cached/older payloads and stored daily
+// reports cannot keep showing 100% for 111 signed + 2 returned.
+function rateSignedOfTotal(signed,total){
+  const base=Math.max(0,Number(total)||0);
   return base?Math.round((Number(signed)||0)*10000/base)/100:0;
 }
 function normalizeBatchRate(t){
   if(!t)return t;
   const returned=Number(t.returned)||0;
   const signed=(Number(t.done)||0)-returned;
-  return{...t,returned,rate:rateExcludingReturned(signed,t.total,returned)};
+  return{...t,returned,rate:rateSignedOfTotal(signed,t.total)};
 }
 function normalizeDriverRate(r){
   if(!r)return r;
   const returned=Number(r.returned)||0;
   const total=(Number(r.signed)||0)+(Number(r.unsigned)||0)+returned;
-  return{...r,returned,rate:rateExcludingReturned(r.signed,total,returned)};
+  return{...r,returned,rate:rateSignedOfTotal(r.signed,total)};
 }
 function batchTotals(track,baselines,nowMs){
   const today=new Date(nowMs+10*3600*1000).toISOString().slice(0,10);
