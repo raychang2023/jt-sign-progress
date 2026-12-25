@@ -346,7 +346,7 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <div class="btns"><button id="modal-cancel">取消</button><button id="modal-ok">确认提交</button></div>
 </div></div>
 <script>
-const UI_VERSION='20261224-07';
+const UI_VERSION='20261226-01';
 /* GitHub Pages serves index.html with max-age=600, so a phone can run a
    stale page against fresh data (2026-12-24: old page hid 退回 and
    undercounted driver totals). Check for a newer UI and self-reload.
@@ -593,11 +593,18 @@ function normalizeDriverRate(r){
 function batchTotals(track,baselines,nowMs){
   const today=new Date(nowMs+10*3600*1000).toISOString().slice(0,10);
   const yday=new Date(nowMs+10*3600*1000-86400000).toISOString().slice(0,10);
-  // Yesterday's newly allocated batch only (Chang 2026-12-23).
-  // Never fall back to an older batch: presenting it as current
-  // made driver detail look frozen while only the rate moved.
-  // Missing yesterday batch = waiting state, not old data.
-  const date=track&&track[yday]?yday:null;
+  // Yesterday's newly allocated batch (Chang 2026-12-23). If
+  // yesterday had no batch (holiday/outage, e.g. 2026-12-25),
+  // show the most recent unfinished batch instead, labelled
+  // with its own date in the header (Chang 2026-12-26, option
+  // A) -- never present it as yesterday's. A finished older
+  // batch is never shown; no unfinished batch = waiting state.
+  let date=track&&track[yday]?yday:null;
+  if(!date&&track){
+    const open=Object.keys(track).filter(d=>d<yday&&track[d]&&
+      track[d].overall&&(Number(track[d].overall.left)||0)>0).sort();
+    if(open.length)date=open[open.length-1];
+  }
   if(!date){
     const b=(baselines||{})[yday];
     if(!b)return null;
