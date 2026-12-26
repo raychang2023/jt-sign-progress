@@ -122,6 +122,10 @@ body{max-width:none;padding:0}
 @media(min-width:900px){#app{flex-direction:row}}
 main{overflow-y:auto;-webkit-overflow-scrolling:touch}
 #app[hidden]{display:none}
+/* East tenant shows only 分配司机+分配记录 (Chang 2026-12-26).
+   Nav buttons get display:flex in the sidebar rules below, which
+   would override the hidden attribute; force hidden to win. */
+#side nav button[hidden],#bottomnav button[hidden],main section[hidden]{display:none!important}
 #side{display:none}
 main{flex:1;min-width:0;max-width:640px;margin:0 auto;width:100%;padding:20px 16px 24px}
 #bottomnav{flex:none;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:calc(env(safe-area-inset-bottom) + 10px);min-height:calc(58px + env(safe-area-inset-bottom));position:relative;z-index:20}
@@ -349,7 +353,7 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <div class="btns"><button id="modal-cancel">取消</button><button id="modal-ok">确认提交</button></div>
 </div></div>
 <script>
-const UI_VERSION='20261226-04';
+const UI_VERSION='20261226-05';
 /* GitHub Pages serves index.html with max-age=600, so a phone can run a
    stale page against fresh data (2026-12-24: old page hid 退回 and
    undercounted driver totals; 2026-12-26: old page + new data with
@@ -446,7 +450,7 @@ async function unlock(pw,remember){
     else if(sv&&sv!=='sign'&&typeof setView==='function')setView(sv);}catch(e){}
   render();
   try{const last=localStorage.getItem('jt-create-last');
-    if(last&&typeof startCreatePoll==='function')startCreatePoll(last);}catch(e){}
+    if(TENANT==='main'&&last&&typeof startCreatePoll==='function')startCreatePoll(last);}catch(e){}
 }
 function logout(){
   localStorage.removeItem(PW_KEY);
