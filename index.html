@@ -232,6 +232,9 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <div class="logo" role="img" aria-label="JaneSpace logistics operations"></div>
   <div class="rule"><i></i><b></b><i></i></div>
   <h1>运营数据中心</h1>
+  <div class="seg-date" id="tenant-switch" style="justify-content:center;margin:10px 0">
+    <button data-t="main">主系统</button><button data-t="east">东区</button>
+  </div>
   <div class="sub">输入访问密码查看</div>
   <input id="pw" type="password" autocomplete="current-password" placeholder="密码">
   <label class="remember"><input id="remember" type="checkbox" checked>记住密码</label>
@@ -257,6 +260,9 @@ h2.sec{font-size:16px;margin:22px 0 10px}
  <main>
   <div class="head">
     <div class="brand"><div class="logo" role="img" aria-label="JaneSpace"></div><h1 id="view-title">签收进度</h1></div>
+    <div class="seg-date" id="tenant-switch2">
+      <button data-t="main">主系统</button><button data-t="east">东区</button>
+    </div>
     <button id="logout" title="清除记住的密码">退出</button>
   </div>
   <section id="view-sign">
@@ -346,7 +352,7 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <div class="btns"><button id="modal-cancel">取消</button><button id="modal-ok">确认提交</button></div>
 </div></div>
 <script>
-const UI_VERSION='20261226-02';
+const UI_VERSION='20261226-03';
 /* GitHub Pages serves index.html with max-age=600, so a phone can run a
    stale page against fresh data (2026-12-24: old page hid 退回 and
    undercounted driver totals; 2026-12-26: old page + new data with
@@ -355,13 +361,18 @@ const UI_VERSION='20261226-02';
    can serve the same cached old page again. Only move forward, never
    back to an older build during Pages lag, and try each version once
    per session so a lagging CDN cannot loop the page. */
+/* Multi-tenant (Chang 2026-12-26): main = legacy paths/password;
+   east = allocation + records only, own data file and password.
+   Tenant rides in ?tenant= and inside every signed request body. */
+const TENANT=(()=>{const t=new URLSearchParams(location.search).get('tenant');
+  return t==='east'?'east':'main';})();
 async function checkUiVersion(){
   try{
     const html=await (await fetch('index.html?t='+Date.now(),{cache:'no-store'})).text();
     const m=html.match(/UI_VERSION='([^']+)'/);
     if(m&&m[1]>UI_VERSION&&sessionStorage.getItem('jt-ui-reload')!==m[1]){
       sessionStorage.setItem('jt-ui-reload',m[1]);
-      location.replace(location.pathname+'?v='+m[1]);
+      location.replace(location.pathname+'?v='+m[1]+(TENANT!=='main'?'&tenant='+TENANT:''));
     }
   }catch(e){/* offline: keep current page */}
 }
@@ -370,20 +381,30 @@ checkUiVersion();
    back to the Pages copy. GitHub Pages build throttling froze the public
    data.json at 18:20 on 2026-12-24 while sync data was already 18:30;
    refresh could not fix that. Funnel copy is realtime. */
-const DATA_URL='https://janespacemac-mini.tail026e2a.ts.net/data.json';
+const DATA_URL='https://janespacemac-mini.tail026e2a.ts.net/data.json'
+  +(TENANT!=='main'?'?tenant='+TENANT:'');
+const DATA_FILE=TENANT==='main'?'data.json':'data-'+TENANT+'.json';
 async function fetchEnc(){
   try{
     const ctl=new AbortController();
     const timer=setTimeout(()=>ctl.abort(),5000);
-    const r=await fetch(DATA_URL+'?t='+Date.now(),
+    const r=await fetch(DATA_URL+(DATA_URL.includes('?')?'&':'?')+'t='+Date.now(),
       {cache:'no-store',signal:ctl.signal});
     clearTimeout(timer);
     if(r.ok)return await r.json();
   }catch(e){/* funnel down: use Pages copy */}
-  return await (await fetch('data.json?t='+Date.now(),{cache:'no-store'})).json();
+  return await (await fetch(DATA_FILE+'?t='+Date.now(),{cache:'no-store'})).json();
 }
 let DATA=null, CURPW=null;
-const PW_KEY='jt-sign-pw';
+document.querySelectorAll('#tenant-switch button,#tenant-switch2 button')
+  .forEach(b=>{b.classList.toggle('on',b.dataset.t===TENANT);
+    b.onclick=()=>{if(b.dataset.t!==TENANT)
+      location.href=location.pathname+(b.dataset.t==='main'?'':'?tenant='+b.dataset.t);};});
+if(TENANT!=='main'){
+  document.querySelectorAll('[data-view="sign"],[data-view="create"],[data-view="report"]')
+    .forEach(b=>b.hidden=true);
+}
+const PW_KEY=TENANT==='main'?'jt-sign-pw':'jt-sign-pw-'+TENANT;
 const $=id=>document.getElementById(id);
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function decrypt(pw,enc){
@@ -415,7 +436,9 @@ async function unlock(pw,remember){
   }
   $('remember').checked=!!remember;
   $('gate').hidden=true;$('app').hidden=false;
-  try{const sv=sessionStorage.getItem('jt-view');if(sv&&sv!=='sign'&&typeof setView==='function')setView(sv);}catch(e){}
+  try{const sv=sessionStorage.getItem('jt-view-'+TENANT);
+    if(TENANT!=='main'&&typeof setView==='function')setView(sv==='records'?'records':'assign');
+    else if(sv&&sv!=='sign'&&typeof setView==='function')setView(sv);}catch(e){}
   render();
   try{const last=localStorage.getItem('jt-create-last');
     if(last&&typeof startCreatePoll==='function')startCreatePoll(last);}catch(e){}
@@ -798,9 +821,9 @@ function todayBne(){return new Date().toLocaleDateString('en-CA',{timeZone:'Aust
    must not revive); it is only cleared. */
 function loadPendingAssign(){
   try{localStorage.removeItem('jt-assign-local');}catch(e){}
-  try{const a=JSON.parse(localStorage.getItem('jt-assign-pending-v2')||'[]');return Array.isArray(a)?a.filter(r=>r&&r.id&&r.created_at):[];}catch(e){return[];}
+  try{const a=JSON.parse(localStorage.getItem('jt-assign-pending-v2-'+TENANT)||'[]');return Array.isArray(a)?a.filter(r=>r&&r.id&&r.created_at):[];}catch(e){return[];}
 }
-function savePendingAssign(a){try{localStorage.setItem('jt-assign-pending-v2',JSON.stringify(a.slice(-20)));}catch(e){}}
+function savePendingAssign(a){try{localStorage.setItem('jt-assign-pending-v2-'+TENANT,JSON.stringify(a.slice(-20)));}catch(e){}}
 
 function renderReports(){
   const list=(DATA&&DATA.daily_reports)||[];
@@ -820,7 +843,8 @@ function renderReports(){
   }).join('');
 }
 function setView(v){
-  view=v;try{sessionStorage.setItem('jt-view',v);}catch(e){}
+  if(TENANT!=='main'&&v!=='assign'&&v!=='records')v='assign';
+  view=v;try{sessionStorage.setItem('jt-view-'+TENANT,v);}catch(e){}
   $('view-sign').hidden=v!=='sign';
   $('view-assign').hidden=v!=='assign';
   $('view-records').hidden=v!=='records';
@@ -1163,7 +1187,7 @@ function startFastPoll(reqIds){
 }
 /* ---- create driver status polling ---- */
 async function signedPost(path,obj){
-  const body=JSON.stringify(obj);
+  const body=JSON.stringify({...obj,tenant:TENANT});
   const ts=Math.floor(Date.now()/1000);
   const keyRaw=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(CURPW));
   const key=await crypto.subtle.importKey('raw',keyRaw,{name:'HMAC',hash:'SHA-256'},false,['sign']);
@@ -1275,7 +1299,7 @@ $('modal-ok').onclick=async()=>{
   const submitted=[],failed=[];
   for(const req of reqs){
     try{
-      const body=JSON.stringify(req);
+      const body=JSON.stringify({...req,tenant:TENANT});
       const ts=Math.floor(Date.now()/1000);
       const keyRaw=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(CURPW));
       const key=await crypto.subtle.importKey('raw',keyRaw,{name:'HMAC',hash:'SHA-256'},false,['sign']);
