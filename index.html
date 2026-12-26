@@ -353,15 +353,20 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <div class="btns"><button id="modal-cancel">取消</button><button id="modal-ok">确认提交</button></div>
 </div></div>
 <script>
-const UI_VERSION='20261226-06';
+const UI_VERSION='20261226-07';
 /* GitHub Pages serves index.html with max-age=600, so a phone can run a
    stale page against fresh data (2026-12-24: old page hid 退回 and
    undercounted driver totals; 2026-12-26: old page + new data with
    the fake 12-25 batch removed showed totals but no driver detail).
    Check for a newer UI and navigate cache-busted: location.reload()
    can serve the same cached old page again. Only move forward, never
-   back to an older build during Pages lag, and try each version once
-   per session so a lagging CDN cannot loop the page. */
+   back to an older build during Pages lag. Retry a version at most
+   once a minute, never once-per-session-forever: on 2026-12-26 the
+   北区 rename (UI -06) was live in the repo but Chang's phone kept
+   showing the old name, because a first cache-busted navigation that still
+   landed on the old build burned the session marker and no retry
+   ever ran. The unique &t= also defeats CDN/browser caching of the
+   ?v= URL itself. */
 /* Multi-tenant (Chang 2026-12-26): main = legacy paths/password;
    east = allocation + records only, own data file and password.
    Tenant rides in ?tenant= and inside every signed request body. */
@@ -371,9 +376,12 @@ async function checkUiVersion(){
   try{
     const html=await (await fetch('index.html?t='+Date.now(),{cache:'no-store'})).text();
     const m=html.match(/UI_VERSION='([^']+)'/);
-    if(m&&m[1]>UI_VERSION&&sessionStorage.getItem('jt-ui-reload')!==m[1]){
-      sessionStorage.setItem('jt-ui-reload',m[1]);
-      location.replace(location.pathname+'?v='+m[1]+(TENANT!=='main'?'&tenant='+TENANT:''));
+    const prev=(sessionStorage.getItem('jt-ui-reload')||'').split('|');
+    if(m&&m[1]>UI_VERSION&&
+       !(prev[0]===m[1]&&Date.now()-Number(prev[1]||0)<60000)){
+      sessionStorage.setItem('jt-ui-reload',m[1]+'|'+Date.now());
+      location.replace(location.pathname+'?v='+m[1]+'&t='+Date.now()
+        +(TENANT!=='main'?'&tenant='+TENANT:''));
     }
   }catch(e){/* offline: keep current page */}
 }
