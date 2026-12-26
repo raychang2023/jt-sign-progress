@@ -37,10 +37,10 @@ h1{font-size:20px;letter-spacing:.04em}
 #gate .err{margin-top:12px}
 .foot{margin-top:26px;color:var(--mut);font-size:11px;letter-spacing:.18em;text-transform:uppercase}
 /* ---- app ---- */
-.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.head{display:flex;justify-content:flex-start;gap:12px;align-items:center;margin-bottom:6px}
 .brand{display:flex;align-items:center;gap:12px}
 .brand .logo{width:112px;border-radius:8px;border:1px solid var(--line)}
-#logout{background:none;border:0;color:var(--mut);font-size:13px;cursor:pointer;padding:6px 2px}
+#tenant-toggle{flex:none;background:var(--card);border:1px solid var(--green);color:var(--green-d);font-size:14px;font-weight:700;cursor:pointer;padding:8px 12px;border-radius:11px}
 .tabs{display:flex;gap:8px;margin-bottom:14px}
 .tabs button{flex:1;padding:11px 0;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:11px;font-size:15px;cursor:pointer}
 .tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:600}
@@ -259,11 +259,8 @@ h2.sec{font-size:16px;margin:22px 0 10px}
  </aside>
  <main>
   <div class="head">
+    <button id="tenant-toggle" title="切换到东区">⇄ 东区</button>
     <div class="brand"><div class="logo" role="img" aria-label="JaneSpace"></div><h1 id="view-title">签收进度</h1></div>
-    <div class="seg-date" id="tenant-switch2">
-      <button data-t="main">主系统</button><button data-t="east">东区</button>
-    </div>
-    <button id="logout" title="清除记住的密码">退出</button>
   </div>
   <section id="view-sign">
   <div class="sub" id="updated"></div>
@@ -352,7 +349,7 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <div class="btns"><button id="modal-cancel">取消</button><button id="modal-ok">确认提交</button></div>
 </div></div>
 <script>
-const UI_VERSION='20261226-03';
+const UI_VERSION='20261226-04';
 /* GitHub Pages serves index.html with max-age=600, so a phone can run a
    stale page against fresh data (2026-12-24: old page hid 退回 and
    undercounted driver totals; 2026-12-26: old page + new data with
@@ -396,10 +393,18 @@ async function fetchEnc(){
   return await (await fetch(DATA_FILE+'?t='+Date.now(),{cache:'no-store'})).json();
 }
 let DATA=null, CURPW=null;
-document.querySelectorAll('#tenant-switch button,#tenant-switch2 button')
+document.querySelectorAll('#tenant-switch button')
   .forEach(b=>{b.classList.toggle('on',b.dataset.t===TENANT);
     b.onclick=()=>{if(b.dataset.t!==TENANT)
       location.href=location.pathname+(b.dataset.t==='main'?'':'?tenant='+b.dataset.t);};});
+/* Chang 2026-12-26: top-left is one switch button, not logout.
+   Main -> east; east -> main so there is always a way back.
+   Desktop sidebar keeps its own logout (logout2). */
+const tenantToggle=document.getElementById('tenant-toggle');
+tenantToggle.textContent=TENANT==='main'?'⇄ 东区':'⇄ 主系统';
+tenantToggle.title=TENANT==='main'?'切换到东区':'切换到主系统';
+tenantToggle.onclick=()=>{
+  location.href=location.pathname+(TENANT==='main'?'?tenant=east':'');};
 if(TENANT!=='main'){
   document.querySelectorAll('[data-view="sign"],[data-view="create"],[data-view="report"]')
     .forEach(b=>b.hidden=true);
@@ -787,7 +792,6 @@ $('go').onclick=async()=>{
   try{await unlock($('pw').value,$('remember').checked);}
   catch(e){$('err').textContent='密码不对，或数据还没同步';}
 };
-$('logout').onclick=logout;
 $('pw').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click();});
 const savedLocal=localStorage.getItem(PW_KEY);
 const savedSession=sessionStorage.getItem(PW_KEY);
