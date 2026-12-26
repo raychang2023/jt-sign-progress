@@ -353,7 +353,7 @@ h2.sec{font-size:16px;margin:22px 0 10px}
   <div class="btns"><button id="modal-cancel">取消</button><button id="modal-ok">确认提交</button></div>
 </div></div>
 <script>
-const UI_VERSION='20261226-07';
+const UI_VERSION='20261226-08';
 /* GitHub Pages serves index.html with max-age=600, so a phone can run a
    stale page against fresh data (2026-12-24: old page hid 退回 and
    undercounted driver totals; 2026-12-26: old page + new data with
@@ -931,7 +931,7 @@ function renderAssign(){
     $('ob-updated').textContent='';
     $('ob-list').innerHTML='<div class="empty">出仓数据同步中，下一轮同步后显示。</div>';
   }else{
-    $('ob-updated').textContent='当天出仓 · 更新 '+fmtTime(ob.fetched_at)+' · 共 '+ob.rows.length+' 组';
+    $('ob-updated').textContent=(ob.date?ob.date.slice(5).replace('-','月')+'日':'')+'出仓 · 更新 '+fmtTime(ob.fetched_at)+' · 共 '+ob.rows.length+' 组';
     const lastCode=s=>{const p=String(s||'').split(/[,\-]/);const n=parseInt(p[p.length-1],10);return isNaN(n)?9999:n;};
     const rows=ob.rows.slice().sort((a,b)=>lastCode(a.segment)-lastCode(b.segment)||String(a.segment).localeCompare(String(b.segment)));
     $('ob-list').innerHTML=rows.map(r=>{
