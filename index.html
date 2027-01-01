@@ -681,9 +681,9 @@ function regionCard(key,label,batch){
   return open+head+
     '<span class="r-rate">'+t.rate.toFixed(2)+'%</span>'+
     '<span class="r-bar"><i style="width:'+Math.min(100,Math.max(0,t.rate))+'%"></i></span>'+
-    '<span class="r-nums"><span class="n">已完成<b>'+t.done.toLocaleString()+'</b></span>'+
+    '<span class="r-nums"><span class="n">已签收<b>'+(t.done-(t.returned||0)).toLocaleString()+'</b></span>'+
     '<span class="n">总计<b>'+t.total.toLocaleString()+'</b></span>'+
-    '<span class="r-rem">剩余 '+t.left.toLocaleString()+'</span></span></button>';
+    '<span class="r-rem">'+(t.returned?'退回 '+t.returned.toLocaleString()+' · ':'')+'剩余 '+t.left.toLocaleString()+'</span></span></button>';
 }
 // 区域标识 (Chang 2026-12-22 退回旧区显示): 批次卡只显示
 // 当前批次区域, 不显示旧数据。如 Jane048 只显示 202, 不显示
@@ -846,7 +846,7 @@ function renderReports(){
   const el=$('daily-reports');if(!el)return;
   if(!list.length){el.innerHTML='<div class="empty">暂无日报，今晚 23:59 记录第一份。</div>';return;}
   const rateBox=(label,raw)=>{const t=normalizeBatchRate(raw);return '<div><span>'+label+'完成率</span><b>'+t.rate.toFixed(2)+'%</b>'+
-    '<small>已完成 '+t.done.toLocaleString()+' / '+t.total.toLocaleString()+(t.returned?' · 退回 '+t.returned.toLocaleString():'')+' · 剩余 '+t.left.toLocaleString()+'</small></div>';};
+    '<small>已签收 '+(t.done-(t.returned||0)).toLocaleString()+' / '+t.total.toLocaleString()+(t.returned?' · 退回 '+t.returned.toLocaleString():'')+' · 剩余 '+t.left.toLocaleString()+'</small></div>';};
   el.innerHTML=list.map(r=>{
     const d=r.batch_date.split('-');
     return '<div class="rep-card"><div class="rep-head"><b>'+parseInt(d[1],10)+'月'+parseInt(d[2],10)+'日出仓</b>'+
